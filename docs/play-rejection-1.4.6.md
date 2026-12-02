@@ -59,9 +59,14 @@ adapter's) are on the app's thread and never see it.
   crash; the device scenarios weren't run on a Samsung before either release, and for 1.4.6 the
   Pixel check was skipped (adb wasn't allowed on that runner). On the Samsung the existing
   scenarios themselves crash 1.4.6: every step finds its node with a dump and then taps, and the
-  first tap after `launch` already aborted it (the "before" run below failed at `open`). Why the
-  Pixel didn't show it in November is open: the Pixel wasn't connected for this task, so the
-  recipe couldn't be run on it (see "Not covered").
+  first tap after `launch` already aborted it (the "before" run below failed at `open`).
+- **Why the Pixel never showed it:** the Pixel 7 Pro has Marionet's accessibility service
+  switched on (`enabled_accessibility_services` =
+  `com.rapalon.marionet/.MarionetAccessibilityService`, `accessibility_enabled` = 1), for the
+  agent-driven device tests. A connected service keeps accessibility on, so it never turns off
+  after a dump, and that is the crash's precondition: 1.4.6 ran the recipe on the Pixel without
+  crashing (below). The November monkey with a dump loop ran under the same setup. Google's
+  review device had no such service, and neither has a normal phone.
 - The host tests feed the app's trees to accesskit_consumer, not to accesskit_android's JNI
   side, which needs a JVM; nothing on the host could send an event while accessibility was off.
 
@@ -114,7 +119,7 @@ stays active, as upstream.
 ## Verified on the phones
 
 Samsung Galaxy S26 Ultra (SM-S948U1, R3GL10J5N6V), Android 17, One UI build
-S948U1UES6BZK4_OYM6BZK4, 1080 × 2340. The Pixel 7 Pro wasn't connected to pc_010.
+S948U1UES6BZK4_OYM6BZK4, 1080 × 2340. The Pixel 7 Pro's results follow the Samsung's.
 
 | Build | Check | Runs | Crashes | Result |
 | --- | --- | --- | --- | --- |
@@ -165,12 +170,34 @@ needs the status bar out of reach before it can run on a personal phone.
 `com.rapalon.calccraft.fix147` and `com.rapalon.calccraft.rej146` stay installed on the
 Samsung for Konst's own checks; `com.rapalon.calccraft` and `.pro` weren't touched.
 
+Pixel 7 Pro (cheetah, 28171FDH30091W), Android 16, build CP1A.260405.005, 1080 × 2340, with
+Marionet's accessibility service on (decision 1ed37e89: no setting changed for the checks).
+`rej146` was task 1bacdcbd's APK, installed as a new package; its installed `base.apk`, pulled
+back, has SHA-256 `1a90508f5f6cadd9c20e42accaa1a4e1edd6dbce72712274a3ae8eef9a20f733`.
+
+| Build | Check | Runs | Crashes | Result |
+| --- | --- | --- | --- | --- |
+| 1.4.6, `rej146` | `accessibility-off` | 1 | 0 | FAIL at the first `tap_after_off`: "accessibility stays on" after 15 s (Marionet's service); same process, no exit record. The recipe can't reach its trigger here, so this says nothing about the fix |
+| fixed, `fix147` | the other 9 device scenarios | 1 each | 0 | PASS, 121 steps |
+| fixed | monkey seeds 2101–2104 (2103 and 2104 with the dump loop) | 4 × 5000 events | 0 | all finished, same pid (16879), unlocked and awake; the dump loop got 0 dumps in 6 tries ("could not get idle state") |
+
+Monkey reached quick settings on the Pixel too: seeds 2101, 2103 and 2104 each turned airplane
+mode on (Wi-Fi, Bluetooth and mobile radios with it), 2101 and 2103 moved the brightness, and
+2101 edited the tile layout (Grayscale tile removed, Battery Saver tile added; Battery Saver
+itself stayed off). After each seed: `cmd connectivity airplane-mode disable` (the radios back
+to 1), `screen_brightness` put back to 1, the new `enable_cellular_on_boot` key deleted, the
+tile lists put back. The final diff against the snapshot taken before any check differs only in
+adaptive brightness's own `screen_auto_brightness_adj` and the two tile lists, which SystemUI
+writes back from its own state (Konst puts the tile back by hand: owner action 28da27b9). Device
+temp files deleted; `rej146` and `fix147` stay installed (amendment 2), and no other package
+was touched.
+
 ## Not covered
 
-- **The Pixel 7 Pro**: not connected to pc_010 during this task, so neither the recipe on 1.4.6
-  nor the fixed build ran there. By the code the crash is Android's behavior on any device (the
-  exception comes from AOSP's `AccessibilityManager`); why November's monkey with a dump loop
-  didn't see it on the Pixel stays open. Run `accessibility-off` there before the 1.4.7 upload.
+- **`accessibility-off` on the Pixel 7 Pro**: it needs accessibility to turn off, which
+  Marionet's always-on service prevents there (see "Why the Pixel never showed it"). Running it
+  means switching that service off for the run and back on after. By the code the crash is
+  Android's behavior on any device (the exception comes from AOSP's `AccessibilityManager`).
 - **TalkBack turned off with the app in front**: a manual step (`tests/device/README.md`, "By
   hand"); not run in this task. The fixed build takes the same path (an event after the client
   left) as the automated recipe.

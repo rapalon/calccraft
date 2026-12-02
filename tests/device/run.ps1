@@ -390,6 +390,8 @@ $installed = (& $Adb -s $Serial shell pm path $Package 2>&1) -join ' '
 if ($installed -notmatch 'package:') { throw "$Package isn't installed on $Serial" }
 
 $files = Get-ChildItem $scenarioDir -Filter *.json | Sort-Object Name
+# `pwsh -File run.ps1 -Scenario a,b` hands the list over as one string "a,b".
+if ($Scenario) { $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ }) }
 if ($Scenario) { $files = $files | Where-Object { $Scenario -contains $_.BaseName } }
 if (-not $files) { throw "no scenarios in $scenarioDir match $($Scenario -join ', ')" }
 

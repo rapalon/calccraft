@@ -102,7 +102,9 @@ pwsh -File tests/device/run.ps1 -Serial <serial> -Package <id> -Scenario accessi
 pwsh -File tests/device/run.ps1 -SelfTest      # no phone: the script against a recorded dump
 ```
 
-`accessibility-off` needs accessibility off on the phone (no TalkBack or other service on):
+`accessibility-off` needs accessibility off on the phone (no TalkBack, Marionet or other
+service on; a phone set up for the Marionet runner keeps accessibility on, so the recipe can't
+trigger there):
 its steps wait for it to turn off after each dump, and fail after 15 s if it doesn't. A failed
 step whose app ended under it says so (`the app ended: process … new exit records: … reason=5
 (APP CRASH(NATIVE))`). On One UI, a native crash also brings up Samsung's "Clear cache for
