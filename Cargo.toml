@@ -143,3 +143,9 @@ winresource = "0.1.34"
 # tests/vendor.rs fails then, and the copy has to be re-applied to the new release.
 [patch.crates-io]
 accesskit_winit = { path = "vendor/accesskit_winit" }
+# accesskit_android (accesskit_winit's Android adapter) with its JNI entry points made unable
+# to end the app: no accessibility events while accessibility is off, no unwrap on a JNI result
+# when sending one, every function Java calls inside catch_unwind, stale ids and poisoned locks
+# handled (vendor/accesskit_android, docs/play-rejection-1.4.6.md). Like the copy above, it must
+# stay at the version accesskit_winit asks for: tests/vendor.rs fails otherwise.
+accesskit_android = { path = "vendor/accesskit_android" }
