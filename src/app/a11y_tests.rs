@@ -776,6 +776,7 @@ fn run_scenario(scenario: &Json, screen: &Screen) -> Result<(), String> {
         "pro"
     };
     let mut skipping = false;
+    let mut android_only = false;
     for (number, step) in steps.iter().enumerate() {
         let Json::Object(fields) = step else {
             return Err(format!("step {}: not an object", number + 1));
@@ -789,7 +790,13 @@ fn run_scenario(scenario: &Json, screen: &Screen) -> Result<(), String> {
             skipping = wanted != "any" && wanted != edition;
             continue;
         }
-        if skipping {
+        // `platform`: the steps up to the next one need a phone ("android": the Key vibration
+        // card, which the host's Settings leave out) or run everywhere ("any").
+        if op == "platform" {
+            android_only = arg.text() == Some("android");
+            continue;
+        }
+        if skipping || android_only {
             continue;
         }
         let fail = |what: String| Err(format!("step {} ({op}): {what}", number + 1));
@@ -816,6 +823,11 @@ fn run_scenario(scenario: &Json, screen: &Screen) -> Result<(), String> {
             // activity again must leave it as it is, in the same process. The app here has
             // no activity, so it stays as it is.
             "start_again" | "same_process" => Ok(()),
+            // The `accessibility-off` scenario: on a phone these wait for accessibility to turn
+            // off before they touch the app, and `alive` checks its process; here a tap is a
+            // tap and the app can't end.
+            "alive" => Ok(()),
+            "tap_after_off" => tap_named(&ctx, &mut app, text),
             "open" => tap_named(&ctx, &mut app, "Open Navigation").and_then(|()| {
                 for _ in 0..4 {
                     if present(&ctx, &mut app, text) || !swipe_navigation(&ctx, &mut app, screen) {
