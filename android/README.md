@@ -416,6 +416,33 @@ the device: the accessibility services run on the phone.
   is not in the node list"), so the guard gives such a focus to the root and logs one warning,
   and a panic in the adapter all the same turns the adapter off (no tree any more) instead of
   ending the app. Everything else, and the desktop builds, are the unchanged upstream code.
+- **Why a patched `accesskit_android` too** (after Google Play's rejections of 1.4.5 and 1.4.6:
+  `docs/play-rejection-1.4.6.md`). Once any accessibility client had read the tree and gone (a
+  `uiautomator dump`, a crawler, TalkBack turned off), the next change of the screen made the
+  release 0.7.5 send an accessibility event while accessibility was off. Android's main thread
+  throws then, the crate unwrapped the error (`event.rs:64`) inside a JNI callback, and the
+  process aborted (`SIGABRT`; Samsung shows "Clear cache for CalcCraft?"). CalcCraft ships a
+  copy of 0.7.5 in `vendor/accesskit_android` (MIT or Apache-2.0, its `LICENSE-APACHE`,
+  `LICENSE-MIT` and the Flutter-derived code's `LICENSE.chromium` kept), put in place by
+  `[patch.crates-io]` like the winit copy. Each changed file's header names the release and
+  the changes: no event while `AccessibilityManager.isEnabled()` is false, no unwrap of a JNI
+  result while sending one (the Java exception is cleared and one warning logged), every JNI
+  entry point (`inject.rs`: the posted callbacks, node info, find focus, perform action,
+  hover) run inside `catch_unwind` with a neutral answer (`guard.rs`), stale virtual ids
+  treated as "action not performed" (`adapter.rs`), and mutexes taken even when poisoned. The
+  winit copy also creates the adapter inside `catch_unwind`. `tests/vendor.rs` fails when the
+  copy no longer matches `Cargo.lock` or loses a change, and `src/app/a11y_tests.rs`
+  (`stale_ids_after_a_list_closes_are_not_performed`) drives the patched `Adapter` itself on
+  the host. The adapter stays active after a client leaves (as upstream): it only stops
+  sending events.
+- **The rule: nothing that Java calls may panic.** A function Android calls through JNI is
+  `extern "system"`: a panic in it can't unwind into Java, and the process aborts, whatever
+  `catch_unwind` the app thread has. Any new JNI entry point (a `RegisterNatives` method, a
+  posted callback) runs its body inside `catch_unwind`, returns a neutral value on a panic,
+  and leaves no Java exception pending (`guarded_jni` in `vendor/accesskit_android/src/inject.rs`);
+  CalcCraft's own JNI calls (`src/app/android.rs`) return errors and clear the exception. The
+  device scenario `accessibility-off` (`tests/device/README.md`) repeats the crash recipe 20
+  times on a phone; it must pass before every Play upload.
 - **The focus in the tree.** egui names the widget that has the keyboard focus as the tree's
   focus even in the frame before the widget is drawn (a `request_focus` keeps it for a frame),
   and that widget has no node yet. The Graphing keypad's ↵ (Submit) does that: it adds a box and
@@ -430,7 +457,11 @@ the device: the accessibility services run on the phone.
   next start of the activity in the same process then failed (`EventLoop can't be recreated`:
   winit allows one event loop per process). `android_main` catches the panic itself, logs
   `CalcCraft ends after the panic above` and ends the process, as it does when the event loop
-  ends, so the next start gets a new process.
+  ends, so the next start gets a new process. It ends it with `libc::_exit`, not
+  `std::process::exit`, as `end_on_destroy` does: Android's main thread and the GL driver's
+  threads still run, and `exit` would run the destructors under them. The state is on disk by
+  then: eframe's `save_and_destroy` (at the loop's end, or while a panic unwinds) drops its
+  storage, which waits for the thread writing `app.ron`.
 - **Bounds for every node.** egui gives bounds only to the nodes of interactive widgets, so the
   display and the expression line (`access::text`) set their own rectangles: without them
   Android showed them at `[0,0][0,0]` and services that drop empty nodes lost the result. The
@@ -492,13 +523,18 @@ the device: the accessibility services run on the phone.
   `Cargo.toml` without the examples and dev-dependencies, which the copy doesn't carry), put
   the same changes into `src/platform_impl/android.rs` (and `mod.rs`'s `root_bounds` and
   `focus_guard` lines) again, keep `root_bounds.rs` and `focus_guard.rs`, and update the
-  version in the file's header.
+  version in the file's header. A new `accesskit_android` (`vendored_accesskit_android_matches_the_lockfile`
+  fails) the same way: copy the release over `vendor/accesskit_android` (its `Cargo.toml`,
+  `README.md`, `build-dex.sh`, `classes.dex`, `java/` and `src/`; the licence files stay), put
+  the changes back into `event.rs`, `inject.rs`, `adapter.rs` and `lib.rs` (their headers list
+  them), keep `guard.rs`, check first whether upstream fixed any of them
+  (`docs/upstream/accesskit-android-issue.md`), and run `accessibility-off` on a phone.
 - **Checking it on a phone.** `adb shell uiautomator dump` writes the tree Android sees
   (`/sdcard/window_dump.xml`): under NativeContentView, which has the window's bounds, the keys
   appear as `android.widget.Button` nodes with their names as `content-desc`, the display as a
   `TextView` with its value as `text` (`Display is 0`). The keys offer `ACTION_CLICK`, which is
   what TalkBack and services click them by, but say `clickable="false"`: `accesskit_android`
-  0.7.5 never sets the clickable flag (it lives in that crate, not in the vendored one). With
+  0.7.5 never sets the clickable flag (upstream's behavior, which the vendored copy keeps). With
   TalkBack on, swipe right through the keys, double-tap `1`, `2`, `×`, `3`, `=` and hear "Display
   is 36"; drag a finger over the keypad (explore by touch) to hear the key under it. Hover
   events reach the adapter only if NativeActivity passes them on to its view: that's the one
