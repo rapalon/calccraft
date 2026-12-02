@@ -437,6 +437,11 @@ foreach ($file in $files) {
                     $row.Result = 'FAIL'
                     $row.Detail = $_.Exception.Message
                     $failed = $true
+                    # A step that failed because the app ended under it (a crash on the tap
+                    # before) says so.
+                    if ($launchedPid -and $op -cne 'alive' -and $op -cne 'launch') {
+                        try { Invoke-Step 'alive' $true } catch { $row.Detail += " | $($_.Exception.Message)" }
+                    }
                 }
             }
             $rows.Add($row)
