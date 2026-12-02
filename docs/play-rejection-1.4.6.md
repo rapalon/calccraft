@@ -123,7 +123,15 @@ S948U1UES6BZK4_OYM6BZK4, 1080 × 2340. The Pixel 7 Pro wasn't connected to pc_01
 | fixed | all 10 device scenarios (`-Repeat 1`) | 1 each | 0 | PASS, 135 steps |
 | fixed | monkey seed 2101, 5000 touch and motion events, no dump loop (run before `double_tap_to_sleep` was changed) | 1 | 0 | finished, same pid; the phone locked (below) |
 | fixed | monkey seed 2102, the same, no dump loop | 1 | 0 | finished, same pid, unlocked and awake, no setting changed but the one below |
-| fixed | monkey seed 2103, the same with `uiautomator dump` every 3 s | 1 | 0 | finished, same pid, unlocked and awake; but only 1 of the dumps succeeded (`ERROR: could not get idle state`: monkey never lets the UI go idle), and monkey reached quick settings and changed settings (below), so the seeds stopped there |
+| fixed | monkey seed 2103, the same with `uiautomator dump` every 3 s | 1 | 0 | finished, same pid, unlocked and awake; but only 1 of the dumps succeeded (`ERROR: could not get idle state`: monkey never lets the UI go idle), and monkey reached quick settings and changed settings (below) |
+| fixed | monkey seed 2104, the same with `uiautomator dump` every 3 s | 1 | 0 | finished, same pid, unlocked and awake; 2 dumps succeeded, 1 failed; one setting changed (below) |
+
+All four seeds: 20,000 events, no crash, no ANR, no new exit record, the app in the same
+process (pid 20950) throughout. **The dump loop's limit:** `uiautomator dump` waits for the UI
+to go idle, which it never does while monkey sends an event every 25 ms, so in seeds 2103 and
+2104 only 3 dumps succeeded in all ("ERROR: could not get idle state"). Those seeds hardly
+exercised the crash's trigger; `accessibility-off` (20 of 20) is what proves the fix, since it
+waits for each dump and then for accessibility to go off before it touches the app.
 
 The fixed build is `target/fix147/CalcCraft-fix147-arm64.apk`, built from c080895 with
 `android/build-apk.ps1 -Channel play-free -PaidApplicationId com.rapalon.calccraft.pro
@@ -143,8 +151,19 @@ global `mode_enabled` 0 → 1 (`mode_display_name` Sleep, `mode_id` 100), `wifi_
 system `privacy_display_level` 1 → 0, `screen_brightness` 26 → 78,
 `shown_max_brightness_dialog` 0 → 1; secure
 `wifi_ap_is_restore_network_password_dialog_to_be_shown_once` 1 → 0 and a new
-`wifi_ap_validation_check`. Monkey with `-p` still touches the status bar: a seed needs the
-status bar out of reach before it can run on a personal phone.
+`wifi_ap_validation_check`. Wi-Fi was back on before the restore (`wifi_on` matched again); the
+others were put back with `settings put` (and the new key deleted), as decision 442ad7a3 said,
+and a full diff matched again. Whether Samsung's Modes app ended its Sleep mode when its keys
+were put back can't be seen from adb: Konst checks it on the phone (owner action ca5f73e7).
+For seed 2104 `double_tap_to_sleep` went to 0 and back to 1 again (checked); the seed changed
+secure `wifi_mwips` 1 → 0, which was put back. At the end the full snapshot differs from the
+one taken before the seeds only in the system-computed `wifi_wcm_qos_sharing_score_summary` and
+One UI's unlock timestamp (Konst's unlock); `enabled_accessibility_services` is empty and
+`accessibility_enabled` 0, as before. Monkey with `-p` still touches the status bar: a seed
+needs the status bar out of reach before it can run on a personal phone.
+
+`com.rapalon.calccraft.fix147` and `com.rapalon.calccraft.rej146` stay installed on the
+Samsung for Konst's own checks; `com.rapalon.calccraft` and `.pro` weren't touched.
 
 ## Not covered
 
