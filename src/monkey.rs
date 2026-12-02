@@ -27,32 +27,40 @@ use crate::graphing::parse::Syntax;
 use crate::graphing::plot::{self, View};
 use crate::graphing::{Env, Equation, Shape};
 
-/// xorshift64*: small, fast and the same on every platform.
-struct Rng(u64);
+/// xorshift64*: small, fast and the same on every platform. The UI's monkey
+/// (`app::a11y_tests::ui_monkey_*`: Settings, the navigation menu and the Standard mode, every
+/// frame fed to the Android adapter's consumer) draws from it too.
+pub(crate) struct Rng(u64);
 
 impl Rng {
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
     }
 
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
         self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
 
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() >> 11) as usize % n.max(1)
     }
 
-    fn chance(&mut self, percent: usize) -> bool {
+    pub(crate) fn chance(&mut self, percent: usize) -> bool {
         self.below(100) < percent
     }
 
-    fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+    pub(crate) fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
         &items[self.below(items.len())]
     }
+}
+
+/// How many random cases a test runs (`CALCCRAFT_FUZZ_CASES`, or `default`), for the UI's
+/// monkey too.
+pub(crate) fn fuzz_cases(default: usize) -> usize {
+    cases(default)
 }
 
 /// How many random cases a test runs: `CALCCRAFT_FUZZ_CASES`, or `default`.
