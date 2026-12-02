@@ -119,11 +119,22 @@ S948U1UES6BZK4_OYM6BZK4, 1080 × 2340. The Pixel 7 Pro wasn't connected to pc_01
 | Build | Check | Runs | Crashes | Result |
 | --- | --- | --- | --- | --- |
 | 1.4.6, `com.rapalon.calccraft.rej146` (unfixed, from v1.4.6) | `accessibility-off` | 5 | 5 native (`APP CRASH(NATIVE)`, status 6, event.rs:64) | FAIL, as it must: each run aborted at its first tap after a dump; Samsung's "Clear cache for CalcCraft?" dialog came up |
-| fixed, `com.rapalon.calccraft.fix147` | `accessibility-off` | 20 | AFTER_RUNS | AFTER_RESULT |
-| fixed | the other device scenarios | 1 each | AFTER_SCENARIOS_CRASHES | AFTER_SCENARIOS |
-| fixed | monkey, 4 seeds × 5000 touch and motion events, 2 of them with a dump every 3 s | 4 | AFTER_MONKEY_CRASHES | AFTER_MONKEY |
+| fixed, `com.rapalon.calccraft.fix147` | `accessibility-off` | 20 | 0 | PASS, 20 of 20 (300 steps); exit-info has only the runner's own force stops; no panic, no `couldn't be sent` warning in the log (the `isEnabled()` check kept every send from throwing) |
+| fixed | all 10 device scenarios (`-Repeat 1`) | 1 each | 0 | PASS, 135 steps |
+| fixed | monkey seed 2101, 5000 touch and motion events, no dump loop | 1 | 0 | finished, same pid |
 
-MONKEY_DETAILS
+The fixed build is `target/fix147/CalcCraft-fix147-arm64.apk`, built from c080895 with
+`android/build-apk.ps1 -Channel play-free -PaidApplicationId com.rapalon.calccraft.pro
+-ApplicationId com.rapalon.calccraft.fix147` (release library, debug key), SHA-256
+`16880f1b410c5e80207089022ebbf89c42691a6cef2dd201fb8826a37a8cc5b1`.
+
+Monkey: `monkey -p com.rapalon.calccraft.fix147 -s <seed> --throttle 25 --pct-touch 70
+--pct-motion 30`, every other kind (keys, navigation, system keys, app switch, trackball,
+rotation, pinch, flip, any event, permission) at 0. Seed 2101 ended with the phone locked: its
+touches reached the status bar, where One UI's "double tap to turn off screen"
+(`settings system double_tap_to_sleep=1`) turned the screen off (`mLastSleepReason=double_tap`);
+no key event was sent. No setting changed (a diff of `settings list` global, system and secure
+before and after).
 
 ## Not covered
 
