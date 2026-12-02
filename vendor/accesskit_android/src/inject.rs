@@ -9,6 +9,23 @@
 // the LICENSE-APACHE file) or the MIT license (found in
 // the LICENSE-MIT file), at your option.
 
+// Changed by Rapalon Labs for CalcCraft (2026-12-02; Apache-2.0, section 4(b)) from the
+// crates.io release accesskit_android 0.7.5 (https://github.com/AccessKit/accesskit):
+//
+// - Every function Android calls through JNI (`run_callback`, `create_accessibility_node_info`,
+//   `find_focus`, `perform_action`, `on_hover_event`) runs its body inside `catch_unwind`
+//   (`guarded_jni`, guard.rs): they are `extern "system"`, which can't unwind, so a panic in
+//   one aborted the process on Android's main thread. On a panic Java gets the neutral answer
+//   (no node, `false`), with one logged error, and no Java exception is left pending.
+// - Every mutex is taken whether or not a panic poisoned it (`guard::lock`), where upstream's
+//   `lock().unwrap()` turned one panic into a panic in every later call.
+// - `post_to_ui_thread` returns its JNI error instead of unwrapping it; its callers clear the
+//   pending exception and log a warning (the first time). It runs on the app's thread, which
+//   eframe's catch_unwind covers, but a panic there left the exception pending for the next
+//   JNI call, and the adapter's `Drop` then made one.
+//
+// The rest of the file is the release's code.
+
 use accesskit::{ActionHandler, ActivationHandler, TreeUpdate};
 use jni::{
     JNIEnv, JavaVM, NativeMethod,
@@ -23,11 +40,16 @@ use std::{
     fmt::{Debug, Formatter},
     sync::{
         Arc, Mutex, OnceLock, Weak,
-        atomic::{AtomicI64, Ordering},
+        atomic::{AtomicBool, AtomicI64, Ordering},
     },
 };
 
-use crate::{action::PlatformAction, adapter::Adapter, event::QueuedEvents};
+use crate::{
+    action::PlatformAction,
+    adapter::Adapter,
+    event::{QueuedEvents, clear_pending_exception},
+    guard::{first_failure, guarded, lock},
+};
 
 struct InnerInjectingAdapter {
     adapter: Adapter,
@@ -90,7 +112,7 @@ static HANDLE_MAP: Mutex<BTreeMap<jlong, Weak<Mutex<InnerInjectingAdapter>>>> =
     Mutex::new(BTreeMap::new());
 
 fn inner_adapter_from_handle(handle: jlong) -> Option<Arc<Mutex<InnerInjectingAdapter>>> {
-    let handle_map_guard = HANDLE_MAP.lock().unwrap();
+    let handle_map_guard = lock(&HANDLE_MAP);
     handle_map_guard.get(&handle).and_then(Weak::upgrade)
 }
 
@@ -105,30 +127,71 @@ fn post_to_ui_thread(
     delegate_class: &JClass,
     host: &JObject,
     callback: impl FnOnce(&mut JNIEnv, &JClass, &JObject) + Send + 'static,
-) {
+) -> Result<()> {
     let handle = NEXT_CALLBACK_HANDLE.fetch_add(1, Ordering::Relaxed);
-    CALLBACK_MAP
-        .lock()
-        .unwrap()
-        .insert(handle, Box::new(callback));
-    let runnable = env
-        .call_static_method(
-            delegate_class,
-            "newCallback",
-            "(Landroid/view/View;J)Ljava/lang/Runnable;",
-            &[host.into(), handle.into()],
-        )
-        .unwrap()
-        .l()
-        .unwrap();
-    env.call_method(
-        host,
-        "post",
-        "(Ljava/lang/Runnable;)Z",
-        &[(&runnable).into()],
-    )
-    .unwrap();
+    lock(&CALLBACK_MAP).insert(handle, Box::new(callback));
+    let posted = (|| {
+        let runnable = env
+            .call_static_method(
+                delegate_class,
+                "newCallback",
+                "(Landroid/view/View;J)Ljava/lang/Runnable;",
+                &[host.into(), handle.into()],
+            )?
+            .l()?;
+        env.call_method(
+            host,
+            "post",
+            "(Ljava/lang/Runnable;)Z",
+            &[(&runnable).into()],
+        )?;
+        Ok(())
+    })();
+    if posted.is_err() {
+        // CalcCraft: a callback that never runs mustn't stay in the map.
+        lock(&CALLBACK_MAP).remove(&handle);
+    }
+    posted
 }
+
+/// Set once a failure to post to the UI thread has been logged (CalcCraft).
+static POST_FAILURE_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// What the callers of `post_to_ui_thread` do with its error (CalcCraft): clear the pending
+/// Java exception and log a warning, the first time only.
+fn note_post_failure(env: &mut JNIEnv, error: &jni::errors::Error) {
+    clear_pending_exception(env);
+    if first_failure(&POST_FAILURE_LOGGED) {
+        log::warn!(
+            "AccessKit: a callback couldn't be posted to the UI thread ({error}); logged once"
+        );
+    }
+}
+
+/// Set once a Java exception left by an entry point's body has been logged (CalcCraft).
+static EXCEPTION_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// The body of a JNI entry point, guarded (CalcCraft; guard.rs): a panic gives `neutral()`
+/// instead of crossing into Java, and no Java exception is left pending when it returns.
+fn guarded_jni<'local, R>(
+    env: &mut JNIEnv<'local>,
+    name: &str,
+    panicked: &AtomicBool,
+    neutral: impl FnOnce() -> R,
+    body: impl FnOnce(&mut JNIEnv<'local>) -> R,
+) -> R {
+    let result = guarded(name, panicked, neutral, || body(env));
+    if clear_pending_exception(env) && first_failure(&EXCEPTION_LOGGED) {
+        log::warn!("AccessKit: {name} left a Java exception, cleared (logged once)");
+    }
+    result
+}
+
+static RUN_CALLBACK_PANICKED: AtomicBool = AtomicBool::new(false);
+static NODE_INFO_PANICKED: AtomicBool = AtomicBool::new(false);
+static FIND_FOCUS_PANICKED: AtomicBool = AtomicBool::new(false);
+static PERFORM_ACTION_PANICKED: AtomicBool = AtomicBool::new(false);
+static HOVER_PANICKED: AtomicBool = AtomicBool::new(false);
 
 extern "system" fn run_callback<'local>(
     mut env: JNIEnv<'local>,
@@ -136,10 +199,18 @@ extern "system" fn run_callback<'local>(
     host: JObject<'local>,
     handle: jlong,
 ) {
-    let Some(callback) = CALLBACK_MAP.lock().unwrap().remove(&handle) else {
-        return;
-    };
-    callback(&mut env, &class, &host);
+    guarded_jni(
+        &mut env,
+        "runCallback",
+        &RUN_CALLBACK_PANICKED,
+        || (),
+        |env| {
+            let Some(callback) = lock(&CALLBACK_MAP).remove(&handle) else {
+                return;
+            };
+            callback(env, &class, &host);
+        },
+    )
 }
 
 extern "system" fn create_accessibility_node_info<'local>(
@@ -149,11 +220,19 @@ extern "system" fn create_accessibility_node_info<'local>(
     host: JObject<'local>,
     virtual_view_id: jint,
 ) -> JObject<'local> {
-    let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
-        return JObject::null();
-    };
-    let mut inner_adapter = inner_adapter.lock().unwrap();
-    inner_adapter.create_accessibility_node_info(&mut env, &host, virtual_view_id)
+    guarded_jni(
+        &mut env,
+        "createAccessibilityNodeInfo",
+        &NODE_INFO_PANICKED,
+        || JObject::null(),
+        |env| {
+            let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
+                return JObject::null();
+            };
+            let mut inner_adapter = lock(&inner_adapter);
+            inner_adapter.create_accessibility_node_info(env, &host, virtual_view_id)
+        },
+    )
 }
 
 extern "system" fn find_focus<'local>(
@@ -163,11 +242,19 @@ extern "system" fn find_focus<'local>(
     host: JObject<'local>,
     focus_type: jint,
 ) -> JObject<'local> {
-    let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
-        return JObject::null();
-    };
-    let mut inner_adapter = inner_adapter.lock().unwrap();
-    inner_adapter.find_focus(&mut env, &host, focus_type)
+    guarded_jni(
+        &mut env,
+        "findFocus",
+        &FIND_FOCUS_PANICKED,
+        || JObject::null(),
+        |env| {
+            let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
+                return JObject::null();
+            };
+            let mut inner_adapter = lock(&inner_adapter);
+            inner_adapter.find_focus(env, &host, focus_type)
+        },
+    )
 }
 
 extern "system" fn perform_action<'local>(
@@ -179,19 +266,27 @@ extern "system" fn perform_action<'local>(
     action: jint,
     arguments: JObject<'local>,
 ) -> jboolean {
-    let Some(action) = PlatformAction::from_java(&mut env, action, &arguments) else {
-        return JNI_FALSE;
-    };
-    let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
-        return JNI_FALSE;
-    };
-    let mut inner_adapter = inner_adapter.lock().unwrap();
-    let Some(events) = inner_adapter.perform_action(virtual_view_id, &action) else {
-        return JNI_FALSE;
-    };
-    drop(inner_adapter);
-    events.raise(&mut env, &host);
-    JNI_TRUE
+    guarded_jni(
+        &mut env,
+        "performAction",
+        &PERFORM_ACTION_PANICKED,
+        || JNI_FALSE,
+        |env| {
+            let Some(action) = PlatformAction::from_java(env, action, &arguments) else {
+                return JNI_FALSE;
+            };
+            let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
+                return JNI_FALSE;
+            };
+            let mut inner_adapter = lock(&inner_adapter);
+            let Some(events) = inner_adapter.perform_action(virtual_view_id, &action) else {
+                return JNI_FALSE;
+            };
+            drop(inner_adapter);
+            events.raise(env, &host);
+            JNI_TRUE
+        },
+    )
 }
 
 extern "system" fn on_hover_event<'local>(
@@ -203,16 +298,24 @@ extern "system" fn on_hover_event<'local>(
     x: jfloat,
     y: jfloat,
 ) -> jboolean {
-    let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
-        return JNI_FALSE;
-    };
-    let mut inner_adapter = inner_adapter.lock().unwrap();
-    let Some(events) = inner_adapter.on_hover_event(action, x, y) else {
-        return JNI_FALSE;
-    };
-    drop(inner_adapter);
-    events.raise(&mut env, &host);
-    JNI_TRUE
+    guarded_jni(
+        &mut env,
+        "onHoverEvent",
+        &HOVER_PANICKED,
+        || JNI_FALSE,
+        |env| {
+            let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
+                return JNI_FALSE;
+            };
+            let mut inner_adapter = lock(&inner_adapter);
+            let Some(events) = inner_adapter.on_hover_event(action, x, y) else {
+                return JNI_FALSE;
+            };
+            drop(inner_adapter);
+            events.raise(env, &host);
+            JNI_TRUE
+        },
+    )
 }
 
 fn delegate_class(env: &mut JNIEnv) -> &'static JClass<'static> {
@@ -334,12 +437,9 @@ impl InjectingAdapter {
             action_handler: Box::new(action_handler),
         }));
         let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-        HANDLE_MAP
-            .lock()
-            .unwrap()
-            .insert(handle, Arc::downgrade(&inner));
+        lock(&HANDLE_MAP).insert(handle, Arc::downgrade(&inner));
         let delegate_class = delegate_class(env);
-        post_to_ui_thread(
+        let posted = post_to_ui_thread(
             env,
             delegate_class,
             host,
@@ -376,6 +476,9 @@ impl InjectingAdapter {
                 .unwrap();
             },
         );
+        if let Err(error) = posted {
+            note_post_failure(env, &error);
+        }
         Self {
             vm: env.get_java_vm().unwrap(),
             delegate_class,
@@ -395,12 +498,12 @@ impl InjectingAdapter {
         let Some(host) = self.host.upgrade_local(&env).unwrap() else {
             return;
         };
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         let Some(events) = inner.adapter.update_if_active(update_factory) else {
             return;
         };
         drop(inner);
-        post_to_ui_thread(
+        let posted = post_to_ui_thread(
             &mut env,
             self.delegate_class,
             &host,
@@ -408,6 +511,9 @@ impl InjectingAdapter {
                 events.raise(env, host);
             },
         );
+        if let Err(error) = posted {
+            note_post_failure(&mut env, &error);
+        }
     }
 }
 
@@ -417,38 +523,42 @@ impl Drop for InjectingAdapter {
             let Some(host) = host.upgrade_local(env)? else {
                 return Ok(());
             };
-            post_to_ui_thread(env, delegate_class, &host, |env, delegate_class, host| {
-                let prev_delegate = env
-                    .call_method(
+            let posted =
+                post_to_ui_thread(env, delegate_class, &host, |env, delegate_class, host| {
+                    let prev_delegate = env
+                        .call_method(
+                            host,
+                            "getAccessibilityDelegate",
+                            "()Landroid/view/View$AccessibilityDelegate;",
+                            &[],
+                        )
+                        .unwrap()
+                        .l()
+                        .unwrap();
+                    if prev_delegate.is_null()
+                        && !env.is_instance_of(&prev_delegate, delegate_class).unwrap()
+                    {
+                        return;
+                    }
+                    let null = JObject::null();
+                    env.call_method(
                         host,
-                        "getAccessibilityDelegate",
-                        "()Landroid/view/View$AccessibilityDelegate;",
-                        &[],
+                        "setAccessibilityDelegate",
+                        "(Landroid/view/View$AccessibilityDelegate;)V",
+                        &[(&null).into()],
                     )
-                    .unwrap()
-                    .l()
                     .unwrap();
-                if prev_delegate.is_null()
-                    && !env.is_instance_of(&prev_delegate, delegate_class).unwrap()
-                {
-                    return;
-                }
-                let null = JObject::null();
-                env.call_method(
-                    host,
-                    "setAccessibilityDelegate",
-                    "(Landroid/view/View$AccessibilityDelegate;)V",
-                    &[(&null).into()],
-                )
-                .unwrap();
-                env.call_method(
-                    host,
-                    "setOnHoverListener",
-                    "(Landroid/view/View$OnHoverListener;)V",
-                    &[(&null).into()],
-                )
-                .unwrap();
-            });
+                    env.call_method(
+                        host,
+                        "setOnHoverListener",
+                        "(Landroid/view/View$OnHoverListener;)V",
+                        &[(&null).into()],
+                    )
+                    .unwrap();
+                });
+            if let Err(error) = posted {
+                note_post_failure(env, &error);
+            }
             Ok(())
         }
 
@@ -464,6 +574,6 @@ impl Drop for InjectingAdapter {
             debug!("error dropping InjectingAdapter: {:#?}", err);
         }
 
-        HANDLE_MAP.lock().unwrap().remove(&self.handle);
+        lock(&HANDLE_MAP).remove(&self.handle);
     }
 }

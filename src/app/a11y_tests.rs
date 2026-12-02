@@ -1063,9 +1063,6 @@ use accesskit_consumer::{FilterResult, NodeId as ConsumerId};
 use egui::Vec2;
 use std::collections::HashMap;
 
-/// The prefix of the aborts that only `stale_ids_after_a_list_closes_reach_an_unwrap` is about.
-const TEXT_ACTION: &str = "performAction(SET_SELECTION)";
-
 /// The consumer side of accesskit_android 0.7.5's `Adapter`, as the app's frames reach it.
 struct Shadow {
     tree: Option<Tree>,
@@ -1261,25 +1258,6 @@ impl Shadow {
         })
     }
 
-    /// `set_text_selection_common` (ACTION_SET_SELECTION, ACTION_NEXT/PREVIOUS_AT_MOVEMENT_
-    /// GRANULARITY): `tree_state.node_by_id(id).unwrap()` for any Java id the map still has,
-    /// before it asks whether the node supports text selection at all.
-    fn text_action(&mut self, java_id: i32) {
-        let Some(tree) = &self.tree else {
-            return;
-        };
-        let state = tree.state();
-        let stale = java_id != HOST
-            && self
-                .ids
-                .get(&java_id)
-                .is_some_and(|id| state.node_by_id(*id).is_none());
-        let abort = stale.then(|| {
-            format!("node_by_id(id).unwrap() for the Java id {java_id}, whose node left the tree")
-        });
-        self.record(TEXT_ACTION, abort);
-    }
-
     /// The Java ids whose nodes are no longer in the tree.
     fn stale_ids(&self) -> Vec<i32> {
         let Some(tree) = &self.tree else {
@@ -1310,12 +1288,10 @@ impl Shadow {
         }
     }
 
-    /// The aborts found, but the text actions' (`TEXT_ACTION`).
+    /// The aborts found. (The text actions on stale ids aren't replayed here: the patched
+    /// adapter itself takes them, `stale_ids_after_a_list_closes_are_not_performed`.)
     fn other_aborts(&self) -> Vec<&String> {
-        self.aborts
-            .iter()
-            .filter(|abort| !abort.starts_with(TEXT_ACTION))
-            .collect()
+        self.aborts.iter().collect()
     }
 }
 
@@ -1543,42 +1519,132 @@ fn settings_lists_feed_the_android_adapter() {
     }
 }
 
-/// FINDING (H1; accesskit_android 0.7.5, src/adapter.rs:533, `set_text_selection_common`):
-/// the adapter never forgets a Java id (src/util.rs, `NodeIdMap`), and a text action on an id
-/// whose node has left the tree calls `node_by_id(id).unwrap()` on Android's main thread,
-/// inside an `extern "system"` function: the process aborts. Closing a Settings list removes
-/// its entries, whose ids a service that read them keeps. Services send text actions only to
-/// nodes that announced them (text inputs and labels with text runs: the Graphing mode's
-/// boxes), so the likeliest trigger is reading by character or word in a box that has just
-/// gone. Ignored: it fails by design until the adapter checks the id.
+/// The activation handler Android's first request gets: the frame's tree.
+struct InitialTree(Option<accesskit::TreeUpdate>);
+
+impl accesskit::ActivationHandler for InitialTree {
+    fn request_initial_tree(&mut self) -> Option<accesskit::TreeUpdate> {
+        self.0.take()
+    }
+}
+
+/// The action handler: the requests the adapter would send egui.
+#[derive(Default)]
+struct Requests(Vec<accesskit::ActionRequest>);
+
+impl accesskit::ActionHandler for Requests {
+    fn do_action(&mut self, request: accesskit::ActionRequest) {
+        self.0.push(request);
+    }
+}
+
+/// Was the finding H1 of task 19119002 (accesskit_android 0.7.5, src/adapter.rs:533,
+/// `set_text_selection_common`): the adapter never forgets a Java id (src/util.rs,
+/// `NodeIdMap`), and a text action on an id whose node had left the tree called
+/// `node_by_id(id).unwrap()` on Android's main thread, inside an `extern "system"` function:
+/// the process aborted. Closing a Settings list removes its entries, whose ids a service that
+/// read them keeps. The patched adapter (vendor/accesskit_android) treats a missing node as
+/// "action not performed". This drives that adapter itself, which runs without a JVM: hovers
+/// give the list's entries Java ids (as TalkBack's explore by touch does), the list closes,
+/// and then every action Android maps goes to every id the map can hold.
 #[test]
-#[ignore = "finding: accesskit_android 0.7.5 aborts on a text action for a node that left the tree"]
-fn stale_ids_after_a_list_closes_reach_an_unwrap() {
+fn stale_ids_after_a_list_closes_are_not_performed() {
+    use accesskit_android::{
+        Adapter, PlatformAction,
+        jni::{JNIEnv, objects::JObject},
+    };
+    // android.view.accessibility.AccessibilityNodeInfo's actions (accesskit_android's util.rs).
+    const FOCUS: i32 = 1;
+    const CLICK: i32 = 1 << 4;
+    const ACCESSIBILITY_FOCUS: i32 = 1 << 6;
+    const CLEAR_ACCESSIBILITY_FOCUS: i32 = 1 << 7;
+    const NEXT_AT_MOVEMENT_GRANULARITY: i32 = 1 << 8;
+    const SCROLL_FORWARD: i32 = 1 << 12;
+    const SCROLL_BACKWARD: i32 = 1 << 13;
+    const SET_SELECTION: i32 = 1 << 17;
+    const HOVER_MOVE: i32 = 7;
+    let ppp = 2.625;
     let screen = &SCREENS[2];
     let ctx = Context::default();
     let mut app = settled(&ctx, Mode::Standard, screen);
     app.page = Page::Settings;
-    let mut shadow = Shadow::new();
     let anchor = Rect::from_min_size(pos2(60.0, 300.0), vec2(160.0, 32.0));
     app.settings_popup = open_list(SettingsList::ExpressionSize, anchor);
-    for _ in 0..2 {
-        shadow.update(frame_sized(&ctx, &mut app, screen.size, 2.625, vec![]));
-        shadow.crawl(&[]);
+    let first = frame_sized(&ctx, &mut app, screen.size, ppp, vec![]);
+    // The shadow gives the same ids in the same order (it replays `NodeIdMap`), so it can say
+    // which of them go stale.
+    let mut shadow = Shadow::new();
+    shadow.update(first.clone());
+    let mut adapter = Adapter::default();
+    let mut activation = InitialTree(Some(first));
+    let pixels = screen.size * ppp;
+    let mut points = Vec::new();
+    for y in (0..pixels.y as i32).step_by(12) {
+        for x in (0..pixels.x as i32).step_by(12) {
+            points.push(pos2(x as f32, y as f32));
+        }
     }
-    shadow.update(frame_sized(
-        &ctx,
-        &mut app,
-        screen.size,
-        2.625,
-        vec![escape()],
-    ));
-    shadow.update(frame_sized(&ctx, &mut app, screen.size, 2.625, vec![]));
+    for point in &points {
+        shadow.hover(*point);
+        let _ = adapter.on_hover_event(&mut activation, HOVER_MOVE, point.x, point.y);
+    }
+    for events in [vec![escape()], vec![]] {
+        let update = frame_sized(&ctx, &mut app, screen.size, ppp, events);
+        shadow.update(update.clone());
+        let _ = adapter.update_if_active(|| update);
+    }
+    assert!(app.settings_popup.is_none(), "the list stays open");
     let stale = shadow.stale_ids();
     assert!(!stale.is_empty(), "the list's entries left no ids behind");
-    for id in stale {
-        shadow.text_action(id);
+    // SAFETY: never dereferenced. With no arguments (null), `PlatformAction::from_java` reads
+    // no Bundle for these actions: SET_SELECTION becomes "collapse the selection", the
+    // granularity actions nothing, the others a simple action. Only a JVM could give a real
+    // environment, and the adapter's `perform_action` takes none.
+    let mut env =
+        unsafe { JNIEnv::from_raw(std::ptr::NonNull::dangling().as_ptr()) }.expect("not null");
+    let none = JObject::null();
+    let mut requests = Requests::default();
+    let actions = [
+        SET_SELECTION,
+        NEXT_AT_MOVEMENT_GRANULARITY,
+        CLICK,
+        FOCUS,
+        SCROLL_FORWARD,
+        SCROLL_BACKWARD,
+        ACCESSIBILITY_FOCUS,
+        CLEAR_ACCESSIBILITY_FOCUS,
+    ];
+    for id in -1..=shadow.next {
+        for action in actions {
+            let Some(platform) = PlatformAction::from_java(&mut env, action, &none) else {
+                continue;
+            };
+            let before = requests.0.len();
+            let performed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                adapter
+                    .perform_action(&mut requests, id, &platform)
+                    .is_some()
+            }));
+            let performed = performed
+                .unwrap_or_else(|_| panic!("action {action} on the Java id {id} panicked"));
+            if stale.contains(&id)
+                && action != ACCESSIBILITY_FOCUS
+                && action != CLEAR_ACCESSIBILITY_FOCUS
+            {
+                // Accessibility focus is the adapter's own bookkeeping, which takes any id
+                // (upstream's behavior); everything else on a stale id is not performed.
+                assert!(
+                    !performed,
+                    "action {action} on the stale id {id} was performed"
+                );
+                assert_eq!(
+                    requests.0.len(),
+                    before,
+                    "egui got a request for a stale id"
+                );
+            }
+        }
     }
-    assert!(shadow.aborts.is_empty(), "{:#?}", shadow.aborts);
 }
 
 /// The Key vibration card (the Android app's; drawn on its own here, since the host's Settings

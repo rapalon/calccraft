@@ -3,7 +3,11 @@
 // the LICENSE-APACHE file) or the MIT license (found in
 // the LICENSE-MIT file), at your option.
 
+// Changed by Rapalon Labs for CalcCraft (2026-12-02) from the crates.io release
+// accesskit_android 0.7.5: declares the new `guard` module (guard.rs).
+
 mod filters;
+mod guard;
 mod node;
 mod util;
 

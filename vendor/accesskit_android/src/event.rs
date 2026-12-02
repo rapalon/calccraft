@@ -8,77 +8,106 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE.chromium file.
 
-use jni::{JNIEnv, objects::JObject, sys::jint};
+// Changed by Rapalon Labs for CalcCraft (2026-12-02; Apache-2.0, section 4(b)) from the
+// crates.io release accesskit_android 0.7.5 (https://github.com/AccessKit/accesskit):
+//
+// - `QueuedEvents::raise` raises nothing while `AccessibilityManager.isEnabled()` is false.
+//   Upstream raised events whenever a client had once asked for the tree, also after it had
+//   gone (a `uiautomator dump`, TalkBack turned off), and Android's main thread then threw
+//   `IllegalStateException` ("Accessibility off") from `requestSendAccessibilityEvent`. The
+//   `unwrap` at upstream's line 64 turned that into a panic in a JNI callback, which can't
+//   unwind, and the process aborted: Google Play's rejection of CalcCraft 1.4.5 and 1.4.6
+//   (docs/play-rejection-1.4.6.md).
+// - No JNI result is unwrapped while an event is built or sent: every send returns the error,
+//   and `raise` clears the pending Java exception, logs one warning (the first time only) and
+//   goes on with the next event.
+// - `send_text_changed` takes the texts' last indices as signed numbers: upstream's
+//   `old_u16.len() - 1` underflows for an empty text (a text that appears or is cleared),
+//   which panics where overflow checks are on (debug builds).
+//
+// The rest of the file is the release's code.
 
-use crate::util::*;
+use jni::{JNIEnv, errors::Result, objects::JObject, sys::jint};
+use std::sync::atomic::AtomicBool;
+
+use crate::{guard::first_failure, util::*};
 
 fn new_event<'local>(
     env: &mut JNIEnv<'local>,
     host: &JObject,
     virtual_view_id: jint,
     event_type: jint,
-) -> JObject<'local> {
-    let event_class = env
-        .find_class("android/view/accessibility/AccessibilityEvent")
-        .unwrap();
+) -> Result<JObject<'local>> {
+    let event_class = env.find_class("android/view/accessibility/AccessibilityEvent")?;
     let event = env
         .call_static_method(
             &event_class,
             "obtain",
             "(I)Landroid/view/accessibility/AccessibilityEvent;",
             &[event_type.into()],
-        )
-        .unwrap()
-        .l()
-        .unwrap();
-    let package_name = get_package_name(env, host);
+        )?
+        .l()?;
+    let package_name = package_name(env, host)?;
     env.call_method(
         &event,
         "setPackageName",
         "(Ljava/lang/CharSequence;)V",
         &[(&package_name).into()],
-    )
-    .unwrap();
+    )?;
     env.call_method(
         &event,
         "setSource",
         "(Landroid/view/View;I)V",
         &[host.into(), virtual_view_id.into()],
-    )
-    .unwrap();
-    event
+    )?;
+    Ok(event)
 }
 
-fn send_completed_event(env: &mut JNIEnv, host: &JObject, event: JObject) {
-    let parent = env
-        .call_method(host, "getParent", "()Landroid/view/ViewParent;", &[])
-        .unwrap()
+/// `util::get_package_name` without its unwraps (CalcCraft).
+fn package_name<'local>(env: &mut JNIEnv<'local>, view: &JObject) -> Result<JObject<'local>> {
+    let context = env
+        .call_method(view, "getContext", "()Landroid/content/Context;", &[])?
+        .l()?;
+    env.call_method(&context, "getPackageName", "()Ljava/lang/String;", &[])?
         .l()
-        .unwrap();
+}
+
+fn send_completed_event(env: &mut JNIEnv, host: &JObject, event: JObject) -> Result<()> {
+    let parent = env
+        .call_method(host, "getParent", "()Landroid/view/ViewParent;", &[])?
+        .l()?;
     env.call_method(
         &parent,
         "requestSendAccessibilityEvent",
         "(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z",
         &[host.into(), (&event).into()],
-    )
-    .unwrap();
+    )?;
+    Ok(())
 }
 
-fn send_simple_event(env: &mut JNIEnv, host: &JObject, virtual_view_id: jint, event_type: jint) {
-    let event = new_event(env, host, virtual_view_id, event_type);
-    send_completed_event(env, host, event);
+fn send_simple_event(
+    env: &mut JNIEnv,
+    host: &JObject,
+    virtual_view_id: jint,
+    event_type: jint,
+) -> Result<()> {
+    let event = new_event(env, host, virtual_view_id, event_type)?;
+    send_completed_event(env, host, event)
 }
 
-fn send_window_content_changed(env: &mut JNIEnv, host: &JObject, virtual_view_id: jint) {
-    let event = new_event(env, host, virtual_view_id, EVENT_WINDOW_CONTENT_CHANGED);
+fn send_window_content_changed(
+    env: &mut JNIEnv,
+    host: &JObject,
+    virtual_view_id: jint,
+) -> Result<()> {
+    let event = new_event(env, host, virtual_view_id, EVENT_WINDOW_CONTENT_CHANGED)?;
     env.call_method(
         &event,
         "setContentChangeTypes",
         "(I)V",
         &[CONTENT_CHANGE_TYPE_SUBTREE.into()],
-    )
-    .unwrap();
-    send_completed_event(env, host, event);
+    )?;
+    send_completed_event(env, host, event)
 }
 
 fn send_text_changed(
@@ -87,7 +116,7 @@ fn send_text_changed(
     virtual_view_id: jint,
     old: String,
     new: String,
-) {
+) -> Result<()> {
     let old_u16 = old.encode_utf16().collect::<Vec<u16>>();
     let new_u16 = new.encode_utf16().collect::<Vec<u16>>();
     let mut i = 0usize;
@@ -99,32 +128,27 @@ fn send_text_changed(
     }
     if i == old_u16.len() && i == new_u16.len() {
         // The text didn't change.
-        return;
+        return Ok(());
     }
-    let event = new_event(env, host, virtual_view_id, EVENT_VIEW_TEXT_CHANGED);
-    let old = env.new_string(old).unwrap();
+    let event = new_event(env, host, virtual_view_id, EVENT_VIEW_TEXT_CHANGED)?;
+    let old = env.new_string(old)?;
     env.call_method(
         &event,
         "setBeforeText",
         "(Ljava/lang/CharSequence;)V",
         &[(&old).into()],
-    )
-    .unwrap();
+    )?;
     let text_list = env
-        .call_method(&event, "getText", "()Ljava/util/List;", &[])
-        .unwrap()
-        .l()
-        .unwrap();
-    let new = env.new_string(new).unwrap();
-    env.call_method(&text_list, "add", "(Ljava/lang/Object;)Z", &[(&new).into()])
-        .unwrap();
+        .call_method(&event, "getText", "()Ljava/util/List;", &[])?
+        .l()?;
+    let new = env.new_string(new)?;
+    env.call_method(&text_list, "add", "(Ljava/lang/Object;)Z", &[(&new).into()])?;
     // Note: This algorithm, translated from code in Flutter, assumes
     // that the indices are signed.
     let first_difference = i as jint;
-    env.call_method(&event, "setFromIndex", "(I)V", &[first_difference.into()])
-        .unwrap();
-    let mut old_index = (old_u16.len() - 1) as jint;
-    let mut new_index = (new_u16.len() - 1) as jint;
+    env.call_method(&event, "setFromIndex", "(I)V", &[first_difference.into()])?;
+    let mut old_index = (old_u16.len() as jint) - 1;
+    let mut new_index = (new_u16.len() as jint) - 1;
     while old_index >= first_difference && new_index >= first_difference {
         if old_u16[old_index as usize] != new_u16[new_index as usize] {
             break;
@@ -137,16 +161,14 @@ fn send_text_changed(
         "setRemovedCount",
         "(I)V",
         &[(old_index - first_difference + 1).into()],
-    )
-    .unwrap();
+    )?;
     env.call_method(
         &event,
         "setAddedCount",
         "(I)V",
         &[(new_index - first_difference + 1).into()],
-    )
-    .unwrap();
-    send_completed_event(env, host, event);
+    )?;
+    send_completed_event(env, host, event)
 }
 
 fn send_text_selection_changed(
@@ -156,39 +178,33 @@ fn send_text_selection_changed(
     text: String,
     start: jint,
     end: jint,
-) {
+) -> Result<()> {
     let text_u16_len = text.encode_utf16().count();
     let event = new_event(
         env,
         host,
         virtual_view_id,
         EVENT_VIEW_TEXT_SELECTION_CHANGED,
-    );
+    )?;
     let text_list = env
-        .call_method(&event, "getText", "()Ljava/util/List;", &[])
-        .unwrap()
-        .l()
-        .unwrap();
-    let text = env.new_string(text).unwrap();
+        .call_method(&event, "getText", "()Ljava/util/List;", &[])?
+        .l()?;
+    let text = env.new_string(text)?;
     env.call_method(
         &text_list,
         "add",
         "(Ljava/lang/Object;)Z",
         &[(&text).into()],
-    )
-    .unwrap();
-    env.call_method(&event, "setFromIndex", "(I)V", &[(start as jint).into()])
-        .unwrap();
-    env.call_method(&event, "setToIndex", "(I)V", &[(end as jint).into()])
-        .unwrap();
+    )?;
+    env.call_method(&event, "setFromIndex", "(I)V", &[(start as jint).into()])?;
+    env.call_method(&event, "setToIndex", "(I)V", &[(end as jint).into()])?;
     env.call_method(
         &event,
         "setItemCount",
         "(I)V",
         &[(text_u16_len as jint).into()],
-    )
-    .unwrap();
-    send_completed_event(env, host, event);
+    )?;
+    send_completed_event(env, host, event)
 }
 
 fn send_text_traversed(
@@ -199,32 +215,28 @@ fn send_text_traversed(
     forward: bool,
     segment_start: jint,
     segment_end: jint,
-) {
+) -> Result<()> {
     let event = new_event(
         env,
         host,
         virtual_view_id,
         EVENT_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY,
-    );
+    )?;
     env.call_method(
         &event,
         "setMovementGranularity",
         "(I)V",
         &[granularity.into()],
-    )
-    .unwrap();
+    )?;
     let action = if forward {
         ACTION_NEXT_AT_MOVEMENT_GRANULARITY
     } else {
         ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
     };
-    env.call_method(&event, "setAction", "(I)V", &[action.into()])
-        .unwrap();
-    env.call_method(&event, "setFromIndex", "(I)V", &[segment_start.into()])
-        .unwrap();
-    env.call_method(&event, "setToIndex", "(I)V", &[segment_end.into()])
-        .unwrap();
-    send_completed_event(env, host, event);
+    env.call_method(&event, "setAction", "(I)V", &[action.into()])?;
+    env.call_method(&event, "setFromIndex", "(I)V", &[segment_start.into()])?;
+    env.call_method(&event, "setToIndex", "(I)V", &[segment_end.into()])?;
+    send_completed_event(env, host, event)
 }
 
 pub(crate) struct ScrollDimension {
@@ -241,18 +253,16 @@ fn send_range_value_changed(
     current: f64,
     min: f64,
     max: f64,
-) {
-    let event = new_event(env, host, virtual_view_id, event_type);
+) -> Result<()> {
+    let event = new_event(env, host, virtual_view_id, event_type)?;
     let item_index = if max > min && current >= min && current <= max {
         ((current - min) * 100.0 / (max - min)) as jint
     } else {
         0
     };
-    env.call_method(&event, "setItemCount", "(I)V", &[100i32.into()])
-        .unwrap();
-    env.call_method(&event, "setCurrentItemIndex", "(I)V", &[item_index.into()])
-        .unwrap();
-    send_completed_event(env, host, event);
+    env.call_method(&event, "setItemCount", "(I)V", &[100i32.into()])?;
+    env.call_method(&event, "setCurrentItemIndex", "(I)V", &[item_index.into()])?;
+    send_completed_event(env, host, event)
 }
 
 fn send_scrolled(
@@ -261,31 +271,24 @@ fn send_scrolled(
     virtual_view_id: jint,
     x: Option<ScrollDimension>,
     y: Option<ScrollDimension>,
-) {
-    let event = new_event(env, host, virtual_view_id, EVENT_VIEW_SCROLLED);
-    env.call_method(&event, "setScrollable", "(Z)V", &[true.into()])
-        .unwrap();
+) -> Result<()> {
+    let event = new_event(env, host, virtual_view_id, EVENT_VIEW_SCROLLED)?;
+    env.call_method(&event, "setScrollable", "(Z)V", &[true.into()])?;
     if let Some(x) = x {
-        env.call_method(&event, "setScrollX", "(I)V", &[x.current.into()])
-            .unwrap();
-        env.call_method(&event, "setScrollDeltaX", "(I)V", &[x.delta.into()])
-            .unwrap();
+        env.call_method(&event, "setScrollX", "(I)V", &[x.current.into()])?;
+        env.call_method(&event, "setScrollDeltaX", "(I)V", &[x.delta.into()])?;
         if let Some(max) = x.max {
-            env.call_method(&event, "setMaxScrollX", "(I)V", &[max.into()])
-                .unwrap();
+            env.call_method(&event, "setMaxScrollX", "(I)V", &[max.into()])?;
         }
     }
     if let Some(y) = y {
-        env.call_method(&event, "setScrollY", "(I)V", &[y.current.into()])
-            .unwrap();
-        env.call_method(&event, "setScrollDeltaY", "(I)V", &[y.delta.into()])
-            .unwrap();
+        env.call_method(&event, "setScrollY", "(I)V", &[y.current.into()])?;
+        env.call_method(&event, "setScrollDeltaY", "(I)V", &[y.delta.into()])?;
         if let Some(max) = y.max {
-            env.call_method(&event, "setMaxScrollY", "(I)V", &[max.into()])
-                .unwrap();
+            env.call_method(&event, "setMaxScrollY", "(I)V", &[max.into()])?;
         }
     }
-    send_completed_event(env, host, event);
+    send_completed_event(env, host, event)
 }
 
 pub(crate) enum QueuedEvent {
@@ -329,6 +332,60 @@ pub(crate) enum QueuedEvent {
     InvalidateHost,
 }
 
+/// Whether Android's `AccessibilityManager` says accessibility is on (CalcCraft): a service
+/// such as TalkBack runs, or a client such as `uiautomator` is connected. Only then may an
+/// app send accessibility events: on the main thread, `AccessibilityManager` throws
+/// `IllegalStateException` for an event sent while it is off.
+fn accessibility_enabled(env: &mut JNIEnv, host: &JObject) -> Result<bool> {
+    let context = env
+        .call_method(host, "getContext", "()Landroid/content/Context;", &[])?
+        .l()?;
+    // Context.ACCESSIBILITY_SERVICE
+    let name = env.new_string("accessibility")?;
+    let manager = env
+        .call_method(
+            &context,
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[(&name).into()],
+        )?
+        .l()?;
+    if manager.is_null() {
+        return Ok(false);
+    }
+    env.call_method(&manager, "isEnabled", "()Z", &[])?.z()
+}
+
+/// Set once the first failure to raise an event has been logged (CalcCraft).
+static RAISE_FAILURE_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// What `raise` does with a JNI error (CalcCraft): clears the pending Java exception, which
+/// would otherwise be thrown into Android's code when the JNI call returns (or make the next
+/// JNI call invalid), and logs a warning the first time only.
+pub(crate) fn note_raise_failure(env: &mut JNIEnv, error: &jni::errors::Error) {
+    let had_exception = clear_pending_exception(env);
+    if first_failure(&RAISE_FAILURE_LOGGED) {
+        log::warn!(
+            "AccessKit: an accessibility event couldn't be sent ({error}{}); this is logged once",
+            if had_exception {
+                ", a Java exception, cleared"
+            } else {
+                ""
+            }
+        );
+    }
+}
+
+/// Clears the pending Java exception, if any; whether there was one (CalcCraft).
+pub(crate) fn clear_pending_exception(env: &mut JNIEnv) -> bool {
+    if env.exception_check().unwrap_or(false) {
+        env.exception_clear().ok();
+        true
+    } else {
+        false
+    }
+}
+
 /// Events generated by a tree update or accessibility action.
 #[must_use = "events must be explicitly raised"]
 pub struct QueuedEvents(pub(crate) Vec<QueuedEvent>);
@@ -343,77 +400,82 @@ impl QueuedEvents {
     /// This function must be called on the Android UI thread, while not holding
     /// any locks required by the host view's implementations of Android
     /// framework callbacks.
+    ///
+    /// CalcCraft: raises nothing while accessibility is off, and never panics on a JNI error
+    /// (see the file's header).
     pub fn raise(self, env: &mut JNIEnv, host: &JObject) {
+        if self.0.is_empty() {
+            return;
+        }
+        match accessibility_enabled(env, host) {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(error) => {
+                note_raise_failure(env, &error);
+                return;
+            }
+        }
         for event in self.0 {
-            match event {
+            let result = match event {
                 QueuedEvent::Simple {
                     virtual_view_id,
                     event_type,
-                } => {
-                    send_simple_event(env, host, virtual_view_id, event_type);
-                }
+                } => send_simple_event(env, host, virtual_view_id, event_type),
                 QueuedEvent::WindowContentChanged { virtual_view_id } => {
-                    send_window_content_changed(env, host, virtual_view_id);
+                    send_window_content_changed(env, host, virtual_view_id)
                 }
                 QueuedEvent::TextChanged {
                     virtual_view_id,
                     old,
                     new,
-                } => {
-                    send_text_changed(env, host, virtual_view_id, old, new);
-                }
+                } => send_text_changed(env, host, virtual_view_id, old, new),
                 QueuedEvent::TextSelectionChanged {
                     virtual_view_id,
                     text,
                     start,
                     end,
-                } => {
-                    send_text_selection_changed(env, host, virtual_view_id, text, start, end);
-                }
+                } => send_text_selection_changed(env, host, virtual_view_id, text, start, end),
                 QueuedEvent::TextTraversed {
                     virtual_view_id,
                     granularity,
                     forward,
                     segment_start,
                     segment_end,
-                } => {
-                    send_text_traversed(
-                        env,
-                        host,
-                        virtual_view_id,
-                        granularity,
-                        forward,
-                        segment_start,
-                        segment_end,
-                    );
-                }
+                } => send_text_traversed(
+                    env,
+                    host,
+                    virtual_view_id,
+                    granularity,
+                    forward,
+                    segment_start,
+                    segment_end,
+                ),
                 QueuedEvent::Scrolled {
                     virtual_view_id,
                     x,
                     y,
-                } => {
-                    send_scrolled(env, host, virtual_view_id, x, y);
-                }
+                } => send_scrolled(env, host, virtual_view_id, x, y),
                 QueuedEvent::RangeValueChanged {
                     virtual_view_id,
                     event_type,
                     current,
                     min,
                     max,
-                } => {
-                    send_range_value_changed(
-                        env,
-                        host,
-                        virtual_view_id,
-                        event_type,
-                        current,
-                        min,
-                        max,
-                    );
-                }
+                } => send_range_value_changed(
+                    env,
+                    host,
+                    virtual_view_id,
+                    event_type,
+                    current,
+                    min,
+                    max,
+                ),
                 QueuedEvent::InvalidateHost => {
-                    env.call_method(host, "invalidate", "()V", &[]).unwrap();
+                    env.call_method(host, "invalidate", "()V", &[]).map(|_| ())
                 }
+            };
+            if let Err(error) = result {
+                note_raise_failure(env, &error);
             }
         }
     }

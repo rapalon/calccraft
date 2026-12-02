@@ -128,6 +128,9 @@ accesskit = "0.24"
 # For the accessibility tree tests (src/app/a11y_tests.rs, tests/vendor.rs): the tree as the
 # platform adapters see it, with AccessKit's own filter; the version accesskit_android uses.
 accesskit_consumer = "0.38"
+# The patched Android adapter itself (vendor/accesskit_android), on every system: its `Adapter`
+# runs without a JVM, so src/app/a11y_tests.rs sends it actions on stale ids.
+accesskit_android = "0.7.5"
 # tests/vendor.rs includes the Android adapter's focus guard, which logs.
 log = "0.4"
 # For the icon tests (`icon::tests`), which read the generated PNGs, on every system.

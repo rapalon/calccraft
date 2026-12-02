@@ -8,6 +8,19 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE.chromium file.
 
+// Changed by Rapalon Labs for CalcCraft (2026-12-02; Apache-2.0, section 4(b)) from the
+// crates.io release accesskit_android 0.7.5 (https://github.com/AccessKit/accesskit):
+//
+// - `NodeIdMap` never forgets a Java id, so a service can name a node that has left the tree
+//   (a closed list's entry). `set_text_selection_common` unwrapped `node_by_id` for such an id
+//   (upstream's line 533, reached by ACTION_SET_SELECTION and ACTION_NEXT/PREVIOUS_AT_MOVEMENT_
+//   GRANULARITY) on Android's main thread, which aborted the process; it now treats a missing
+//   node as "action not performed" (`None`), as the lookups before it do. The two
+//   `node_by_id(target).unwrap()` of `perform_simple_action` (upstream's lines 427 and 449,
+//   behind a `locate_node` that already found the node) do the same.
+//
+// The rest of the file is the release's code.
+
 use accesskit::{
     Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Node as NodeData,
     NodeId as LocalNodeId, Orientation, Point, Role, ScrollUnit, TextSelection, Tree as TreeData,
@@ -424,7 +437,7 @@ impl Adapter {
         let request = match action {
             ACTION_CLICK => ActionRequest {
                 action: {
-                    let node = tree_state.node_by_id(target).unwrap();
+                    let node = tree_state.node_by_id(target)?;
                     if node.is_focusable(&filter)
                         && !node.is_focused()
                         && !node.is_clickable(&filter)
@@ -446,7 +459,7 @@ impl Adapter {
             },
             ACTION_SCROLL_BACKWARD | ACTION_SCROLL_FORWARD => ActionRequest {
                 action: {
-                    let node = tree_state.node_by_id(target).unwrap();
+                    let node = tree_state.node_by_id(target)?;
                     if let Some(orientation) = node.orientation() {
                         match orientation {
                             Orientation::Horizontal => {
@@ -530,7 +543,8 @@ impl Adapter {
             tree_state.root()
         } else {
             let id = self.node_id_map.get_accesskit_id(virtual_view_id)?;
-            tree_state.node_by_id(id).unwrap()
+            // CalcCraft: the map keeps the ids of nodes that left the tree (stale ids).
+            tree_state.node_by_id(id)?
         };
         let (node_id, tree_id) = tree_state.locate_node(node.id())?;
         let (focus_id, _) = tree_state.locate_node(tree_state.focus_id_in_tree())?;

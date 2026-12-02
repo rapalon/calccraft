@@ -127,17 +127,29 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
     // winit allows one event loop per process, so an activity that Android starts again in
     // this process (after destroying the last one) can't run the app: it ends the process,
     // after a panic too, and the next start gets a new one.
-    match run {
-        Ok(Ok(())) => std::process::exit(0),
+    //
+    // `_exit`, not `exit`, as in `end_on_destroy`: Android's main thread, the GL driver's and
+    // the accessibility bridge's callbacks still run, and `exit` would run the destructors of
+    // statics and the atexit handlers under them. The app's state is on disk by then:
+    // eframe's `save_and_destroy` (at the loop's end, or the unwinding of a panic) drops its
+    // `FileStorage`, which waits for the thread writing app.ron. The log line goes first:
+    // android_logger writes it synchronously.
+    let code = match run {
+        Ok(Ok(())) => {
+            log::warn!("CalcCraft ends: the event loop has ended");
+            0
+        }
         Ok(Err(error)) => {
             log::error!("CalcCraft couldn't start: {error}");
-            std::process::exit(0);
+            0
         }
         Err(_) => {
             log::error!("CalcCraft ends after the panic above");
-            std::process::exit(1);
+            1
         }
-    }
+    };
+    // SAFETY: `_exit` takes no pointers and doesn't return.
+    unsafe { libc::_exit(code) }
 }
 
 /// NativeActivity's entry point, named by `android.app.func_name` in

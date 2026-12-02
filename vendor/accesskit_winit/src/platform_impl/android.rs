@@ -23,6 +23,11 @@
 // - accesskit_consumer panics on an update whose focus isn't in the tree, which ended the app:
 //   `FocusGuard` (focus_guard.rs) gives such a focus to the root, with one warning, and a
 //   panic in the adapter all the same turns the adapter off instead of ending the app.
+// - Creating the adapter (`InjectingAdapter::new`, which unwraps its JNI calls) runs inside
+//   `catch_unwind` too: a panic there leaves the app without an accessibility tree, with one
+//   log line, and the Java exception it may have left is cleared (2026-12-02,
+//   docs/play-rejection-1.4.6.md). The JNI entry points that Android's main thread calls are
+//   guarded in the patched accesskit_android (vendor/accesskit_android).
 //
 // The rest of the crate is the release's code.
 
@@ -178,12 +183,19 @@ fn new_adapter(
         );
         let name: String = env.get_string(&name)?.into();
         log::info!("AccessKit: the accessibility delegate goes on {name}");
-        Ok(Some(InjectingAdapter::new(
-            &mut env,
-            &view,
-            activation_handler,
-            action_handler,
-        )))
+        // `InjectingAdapter::new` loads the delegate's class and posts its installation with
+        // unwraps: a failure there leaves the app without a tree instead of ending it, as a
+        // panic in `update_if_active` does. The exception check below clears what it left.
+        let adapter = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            InjectingAdapter::new(&mut env, &view, activation_handler, action_handler)
+        }));
+        match adapter {
+            Ok(adapter) => Ok(Some(adapter)),
+            Err(_) => {
+                log::error!("AccessKit: no accessibility tree, creating the adapter panicked");
+                Ok(None)
+            }
+        }
     })();
     // A Java exception left pending would break the app's next JNI call.
     if env.exception_check().unwrap_or(false) {
