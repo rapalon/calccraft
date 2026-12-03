@@ -1066,6 +1066,11 @@ impl Calculator {
         true
     }
 
+    /// Whether a tap on the display would make a copy of its computed value editable.
+    pub(super) fn can_edit_display_copy(&self) -> bool {
+        self.display_copy_start().is_some()
+    }
+
     /// Where the tape of the value the display shows starts, if typing a number from there
     /// gives the same calculation with that number in its place.
     fn display_copy_start(&self) -> Option<usize> {
@@ -1457,6 +1462,22 @@ mod tests {
         fresh.memory = vec![Number::from_integer(7.into())];
         calc.recall_history(0);
         assert_eq!(calc.display(), "8");
+    }
+
+    #[test]
+    fn the_first_tap_on_a_result_maps_onto_its_characters() {
+        // BUG-01: before the first tap there is no copy, yet the tap's position has to be
+        // found among the result's characters.
+        let mut calc = Calculator::default();
+        press(&mut calc, "2 5 + 5 0 =");
+        assert_eq!(calc.display(), "75");
+        assert_eq!(calc.entry_characters().0, "75");
+        assert!(calc.show_entry_caret(Caret {
+            exponent: false,
+            index: 2,
+        }));
+        assert_eq!(calc.entry_characters().0, "75");
+        assert_eq!(calc.entry_caret().map(|c| c.index), Some(2));
     }
 
     #[test]

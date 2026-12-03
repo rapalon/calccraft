@@ -441,9 +441,18 @@ impl Calculator {
     /// decimal point, and the exponent's digits once `exp` was pressed. Empty while 0 is
     /// shown.
     pub fn entry_characters(&self) -> (String, Option<String>) {
+        // A computed value has no copy until the first tap makes one, but that tap has to be
+        // mapped onto the value's characters, so they come from what the display shows
+        // (`edit_display_copy` makes the copy the same way).
+        let first_tap = match self.display_copy_caret() {
+            None if self.edit.is_none() && self.can_edit_display_copy() => {
+                Input::from_display(&self.display(), self.integer.as_ref(), self.digits as usize)
+            }
+            _ => None,
+        };
         let input = match self.display_copy_caret() {
             Some((_, copy)) => copy,
-            None => &self.input,
+            None => first_tap.as_ref().unwrap_or(&self.input),
         };
         (
             input.digits.clone(),
