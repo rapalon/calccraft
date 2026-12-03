@@ -65,8 +65,10 @@ adapter's) are on the app's thread and never see it.
   `com.rapalon.marionet/.MarionetAccessibilityService`, `accessibility_enabled` = 1), for the
   agent-driven device tests. A connected service keeps accessibility on, so it never turns off
   after a dump, and that is the crash's precondition: 1.4.6 ran the recipe on the Pixel without
-  crashing (below). The November monkey with a dump loop ran under the same setup. Google's
-  review device had no such service, and neither has a normal phone.
+  crashing, and crashed at once, the same way as on the Samsung, with the service switched off
+  (below). So the 1.4.5 investigation's monkey and `uiautomator` runs on the Pixel probably never
+  reached the recipe because Marionet kept accessibility on. Google's review device had no such
+  service, and neither has a normal phone.
 - The host tests feed the app's trees to accesskit_consumer, not to accesskit_android's JNI
   side, which needs a JVM; nothing on the host could send an event while accessibility was off.
 
@@ -171,13 +173,21 @@ needs the status bar out of reach before it can run on a personal phone.
 Samsung for Konst's own checks; `com.rapalon.calccraft` and `.pro` weren't touched.
 
 Pixel 7 Pro (cheetah, 28171FDH30091W), Android 16, build CP1A.260405.005, 1080 × 2340, with
-Marionet's accessibility service on (decision 1ed37e89: no setting changed for the checks).
+Marionet's accessibility service on. For the `accessibility-off` runs only, with Konst's
+approval (decision 5f1b195a), Marionet's service was switched off
+(`enabled_accessibility_services` from `com.rapalon.marionet/.MarionetAccessibilityService` to
+empty, `accessibility_enabled` from 1 to 0) and put back to the exact recorded strings right
+after; `dumpsys accessibility` shows it bound again, and a full settings diff against the
+snapshot taken just before is empty. Nothing was driving the Pixel through Marionet then (its
+last log lines were its own foreground notes).
 `rej146` was task 1bacdcbd's APK, installed as a new package; its installed `base.apk`, pulled
 back, has SHA-256 `1a90508f5f6cadd9c20e42accaa1a4e1edd6dbce72712274a3ae8eef9a20f733`.
 
 | Build | Check | Runs | Crashes | Result |
 | --- | --- | --- | --- | --- |
-| 1.4.6, `rej146` | `accessibility-off` | 1 | 0 | FAIL at the first `tap_after_off`: "accessibility stays on" after 15 s (Marionet's service); same process, no exit record. The recipe can't reach its trigger here, so this says nothing about the fix |
+| 1.4.6, `rej146`, Marionet's service on | `accessibility-off` | 1 | 0 | FAIL at the first `tap_after_off`: "accessibility stays on" after 15 s; same process, no exit record. The recipe can't reach its trigger with the service on |
+| 1.4.6, `rej146`, Marionet's service off | `accessibility-off` | 2 | 2 native (`APP CRASH(NATIVE)`, status 6, pids 20080 and 20331) | FAIL, as it must: each run aborted at its first tap after a dump with the same panic as on the Samsung (`event.rs:64:6 … JavaException`, "failed to initiate panic, error 5", `SIGABRT`) |
+| fixed, `fix147`, Marionet's service off | `accessibility-off` | 20 | 0 | PASS, 20 of 20 (280 steps); exit-info has only the runner's force stops; no panic or warning in the log |
 | fixed, `fix147` | the other 9 device scenarios | 1 each | 0 | PASS, 121 steps |
 | fixed | monkey seeds 2101–2104 (2103 and 2104 with the dump loop) | 4 × 5000 events | 0 | all finished, same pid (16879), unlocked and awake; the dump loop got 0 dumps in 6 tries ("could not get idle state") |
 
@@ -194,10 +204,9 @@ was touched.
 
 ## Not covered
 
-- **`accessibility-off` on the Pixel 7 Pro**: it needs accessibility to turn off, which
-  Marionet's always-on service prevents there (see "Why the Pixel never showed it"). Running it
-  means switching that service off for the run and back on after. By the code the crash is
-  Android's behavior on any device (the exception comes from AOSP's `AccessibilityManager`).
+- Phones other than the Samsung S26 Ultra (Android 17) and the Pixel 7 Pro (Android 16), and
+  Android versions before 16. By the code the crash is Android's behavior on any device (the
+  exception comes from AOSP's `AccessibilityManager`), and both phones showed it the same way.
 - **TalkBack turned off with the app in front**: a manual step (`tests/device/README.md`, "By
   hand"); not run in this task. The fixed build takes the same path (an event after the client
   left) as the automated recipe.
