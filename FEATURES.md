@@ -49,7 +49,7 @@ own `NOT_STARTED` entry.
 | **Phase 8: Application Shell, UX & Accessibility** | 13 | 12 | 0 | 1 | 0 |
 | **TOTAL** | **69** | **67** | **0** | **1** | **1** |
 
-*Last updated: 2026-11-24 (CalcCraft 1.4.6: the Android lifecycle fix behind Play's rejection of 1.4.5)*
+*Last updated: 2026-12-02 (CalcCraft 1.4.7: the Android accessibility crash fix behind Play's rejections of 1.4.5 and 1.4.6)*
 
 ---
 
@@ -1584,3 +1584,4 @@ Windows source in `../win-calculator`.
 | 2026-11-19 | Claude Code | `FEAT-SHELL-007`, `FEAT-SHELL-012`, `FEAT-SHELL-014` | CalcCraft 1.4.5 (versionCode 10405), one release for the free Play app and CalcCraft Pro: Android regional formats, AMOLED Black and High Contrast, the Terms link and Pro's thank-you in About, no "I already supported" in `play-free`; release notes in `docs/store/pro-listing.md` |
 | 2026-11-24 | Claude Code | Android app | CalcCraft 1.4.6 (versionCode 10406), after Google Play rejected 1.4.5 (Broken Functionality, `docs/play-rejection-1.4.5.md`): one activity per process on Android. `configChanges` names every declarable change (Bold text no longer restarts the activity), `launchMode="singleTask"` sends a second launch to the running activity, and `onDestroy` ends the process instead of freezing it (winit allows one event loop per process); pinned by `tests/android_manifest.rs` and the device runner's `lifecycle` scenario. Release notes in `docs/store/pro-listing.md` |
 | 2026-12-02 | Claude Code | Android app | After Google Play rejected 1.4.5 and 1.4.6 for a native crash (`docs/play-rejection-1.4.6.md`): the accessibility bridge can no longer end the app. `vendor/accesskit_android` (0.7.5, patched) sends no events while accessibility is off, runs every JNI entry point inside `catch_unwind`, and treats stale ids and poisoned locks as no-ops; the winit adapter is created inside `catch_unwind`; `android_main` ends with `_exit`. The device scenario `accessibility-off` repeats the crash recipe 20 times and is required before every Play upload |
+| 2026-12-02 | Claude Code | Android app | CalcCraft 1.4.7 (versionCode 10407), the first Play release since 1.4.4: the accessibility crash fix above, 1.4.6's lifecycle fix and 1.4.5's changes. Release notes in `docs/store/pro-listing.md` |
