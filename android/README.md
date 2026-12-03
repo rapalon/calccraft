@@ -546,7 +546,8 @@ the device: the accessibility services run on the phone.
 - TalkBack on Android 7 (API 24 and 25): the accessibility tree needs Android 8.0's
   `InMemoryDexClassLoader` (see "Accessibility"); the app runs there without it.
 - The status bar's icons follow the phone's dark mode, not the app's own theme setting.
-- The graph's hover-only features (its buttons, tracing) have no touch alternative yet.
+- Hovering the graph (reading a point without tracing) has no touch alternative yet. Tracing
+  has one: with tracing on, one finger moves the trace pointer and two fingers pan and zoom.
 - Google Play: the bundle builds (`-Bundle`), but the upload key, the Play Console listing
   (privacy policy, data safety form, content rating) and the first upload are still to do; see
   the runbook above. The bundle has no native debug symbols (the library is stripped), so Play

@@ -996,7 +996,10 @@ code, unit tests); UI in `src/app/graphing_view.rs`, `src/app/graph_canvas.rs` a
   and a tooltip with its value, as Windows writes it: x rounded to 10^(⌊log₁₀ x range⌋ − 3),
   y with 15 decimals, `(3.82, 14.592400000000000)`. The tracing button turns on active
   tracing: Windows' arrow pointer, moved by the mouse or the arrow keys (5 px every 0.1 s, 1 px
-  with Shift); Esc stops it.
+  with Shift); Esc stops it. On a touch screen, which has no hover, one finger on the graph
+  moves the trace pointer while tracing is on (a tap puts it there, a drag takes it along) and
+  doesn't pan; two fingers pan and pinch-zoom, as they always do. A mouse drag still pans while
+  tracing, as on Windows (BUG-05).
 - **Acceptance Criteria:** the cursor snaps to the nearest visible curve and shows its coordinates.
 
 #### `FEAT-GRAPH-004` Variable Sliders ($y = mx + b$)
