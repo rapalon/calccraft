@@ -247,6 +247,69 @@ fn tap_at(ctx: &Context, app: &mut CalculatorApp, screen: &Screen, at: Pos2) {
     frame(ctx, app, screen, None);
 }
 
+/// A finger drawn across the shown node whose name starts with `prefix`, through its middle
+/// from 30 % to 70 % of its width, as `input swipe` does on the phone: egui-winit reports a
+/// finger as a touch and as the pointer. Returns the node's name before the drag.
+fn finger_drag(
+    ctx: &Context,
+    app: &mut CalculatorApp,
+    screen: &Screen,
+    prefix: &str,
+) -> Result<String, String> {
+    let tree = tree(ctx, app, screen);
+    let mut nodes = Vec::new();
+    shown(&tree.state().root(), &mut nodes);
+    let node = nodes
+        .iter()
+        .find(|n| name(n).starts_with(prefix))
+        .ok_or_else(|| format!("no node named {prefix:?}…"))?;
+    let before = name(node);
+    let b = node.bounding_box().unwrap();
+    let y = ((b.y0 + b.y1) / 2.0) as f32;
+    let x = |t: f64| (b.x0 + (b.x1 - b.x0) * t) as f32;
+    let touch = |pos, phase| egui::Event::Touch {
+        device_id: egui::TouchDeviceId(1),
+        id: egui::TouchId(0),
+        phase,
+        pos,
+        force: None,
+    };
+    let press = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    let from = pos2(x(0.3), y);
+    frame_with(
+        ctx,
+        app,
+        screen,
+        vec![
+            egui::Event::PointerMoved(from),
+            press(from, true),
+            touch(from, egui::TouchPhase::Start),
+        ],
+    );
+    for i in 1..=8 {
+        let at = pos2(x(0.3 + 0.4 * i as f64 / 8.0), y);
+        let events = vec![
+            egui::Event::PointerMoved(at),
+            touch(at, egui::TouchPhase::Move),
+        ];
+        frame_with(ctx, app, screen, events);
+    }
+    let to = pos2(x(0.7), y);
+    let end = vec![
+        press(to, false),
+        touch(to, egui::TouchPhase::End),
+        egui::Event::PointerGone,
+    ];
+    frame_with(ctx, app, screen, end);
+    frame(ctx, app, screen, None);
+    Ok(before)
+}
+
 /// A screen reader's or an accessibility service's click (AccessKit's `Click` action, which
 /// Android's `ACTION_CLICK` becomes) on the shown node named `name`, then a frame to settle.
 fn click(ctx: &Context, app: &mut CalculatorApp, screen: &Screen, name_of: &str) {
@@ -777,6 +840,8 @@ fn run_scenario(scenario: &Json, screen: &Screen) -> Result<(), String> {
     };
     let mut skipping = false;
     let mut android_only = false;
+    // The name of the node the last `drag` drew a finger across, before the drag.
+    let mut dragged = String::new();
     for (number, step) in steps.iter().enumerate() {
         let Json::Object(fields) = step else {
             return Err(format!("step {}: not an object", number + 1));
@@ -837,6 +902,18 @@ fn run_scenario(scenario: &Json, screen: &Screen) -> Result<(), String> {
                 tap_named(&ctx, &mut app, text)
             }),
             "tap" => tap_named(&ctx, &mut app, text),
+            // A finger drawn across a node (the graph, whose name holds its window), and
+            // whether that moved it: the node's name is the same, or another.
+            "drag" => finger_drag(&ctx, &mut app, screen, text).map(|name| dragged = name),
+            "expect_name_kept" | "expect_name_changed" => {
+                let now = shown.iter().find(|n| n.starts_with(text));
+                let kept = op == "expect_name_kept";
+                match now {
+                    None => Err(format!("no node named {text:?}…")),
+                    Some(now) if (*now == dragged) == kept => Ok(()),
+                    Some(now) => Err(format!("{dragged:?} became {now:?}")),
+                }
+            }
             // Scrolls the page up until the node shows (Settings on a low screen): the phone
             // gets a finger drawn up the middle of the screen, here the wheel scrolls as far.
             "scroll_to" => {
