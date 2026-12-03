@@ -128,6 +128,9 @@ accesskit = "0.24"
 # For the accessibility tree tests (src/app/a11y_tests.rs, tests/vendor.rs): the tree as the
 # platform adapters see it, with AccessKit's own filter; the version accesskit_android uses.
 accesskit_consumer = "0.38"
+# The patched Android adapter itself (vendor/accesskit_android), on every system: its `Adapter`
+# runs without a JVM, so src/app/a11y_tests.rs sends it actions on stale ids.
+accesskit_android = "0.7.5"
 # tests/vendor.rs includes the Android adapter's focus guard, which logs.
 log = "0.4"
 # For the icon tests (`icon::tests`), which read the generated PNGs, on every system.
@@ -143,3 +146,9 @@ winresource = "0.1.34"
 # tests/vendor.rs fails then, and the copy has to be re-applied to the new release.
 [patch.crates-io]
 accesskit_winit = { path = "vendor/accesskit_winit" }
+# accesskit_android (accesskit_winit's Android adapter) with its JNI entry points made unable
+# to end the app: no accessibility events while accessibility is off, no unwrap on a JNI result
+# when sending one, every function Java calls inside catch_unwind, stale ids and poisoned locks
+# handled (vendor/accesskit_android, docs/play-rejection-1.4.6.md). Like the copy above, it must
+# stay at the version accesskit_winit asks for: tests/vendor.rs fails otherwise.
+accesskit_android = { path = "vendor/accesskit_android" }

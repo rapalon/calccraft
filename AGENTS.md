@@ -116,6 +116,12 @@ vendor/accesskit_winit   a copy of accesskit_winit 0.32.2 (Apache-2.0) that `[pa
                          place of the release, with one change: its Android adapter hooks
                          NativeActivity's content view, from Android 8.0 (android/README.md,
                          "Accessibility"; re-apply it when eframe moves to a new accesskit_winit)
+vendor/accesskit_android a copy of accesskit_android 0.7.5 (MIT or Apache-2.0) in place of the
+                         release, made unable to end the app: no accessibility events while
+                         accessibility is off, every JNI entry point inside catch_unwind
+                         (guard.rs), stale ids and poisoned locks handled
+                         (docs/play-rejection-1.4.6.md; tests/vendor.rs pins its version)
+docs/upstream/           issue texts for upstream projects, ready to file (not filed)
 tools/icon-font.py       builds assets/fonts/CalcCraftIcons.ttf from Fluent System Icons
 PRIVACY.md, TERMS.md     the privacy policy and the Terms of Service (rapalon.com/calccraft/privacy/
                          and /terms/)
@@ -920,6 +926,15 @@ by the tests in `locale.rs`, `region.rs` and `dates.rs`:
   tree: it ended the Android app. `access::settle_focus` (end of `App::ui`) moves such a focus to
   the next frame; keep it last. A text that isn't a control (`access::text`) sets its own
   bounds: egui gives them only to interactive widgets, and Android drops nodes without them.
+- **Nothing that Java calls may panic.** A function Android calls through JNI (`extern
+  "system"`) can't unwind: a panic there aborts the process on Android's main thread, past every
+  `catch_unwind` of the app thread. That ended 1.4.5 and 1.4.6 under Google Play's review
+  (`docs/play-rejection-1.4.6.md`): `accesskit_android` sent an event after an accessibility
+  client had gone and unwrapped the Java exception. A JNI entry point runs its body inside
+  `catch_unwind`, answers neutrally on a panic and leaves no Java exception pending
+  (`guarded_jni` in `vendor/accesskit_android/src/inject.rs`), and JNI calls return their
+  errors and clear the exception rather than unwrap them (`src/app/android.rs`). The device
+  scenario `accessibility-off` repeats that crash's recipe; only a phone can run it.
 - egui's text layout has no bidirectional text and no shaping. `strings::UNSUPPORTED` lists the
   languages it can't draw (Arabic, Hebrew, the Indic scripts, …); CJK, Thai and Amharic need the
   Windows font from `strings::script_font`, which `setup_fonts` loads.
@@ -1053,4 +1068,8 @@ Unit tests don't cover the UI. After visual or interaction changes:
   phone with the build to be released: on pc_010 through adb (`pwsh -File tests/device/run.ps1
   -Serial <serial> -Package <application id> -Out target/device-results.md`), or through Marionet
   with the README's agent prompt. Attach the result table to the release's pull request or
-  task; a failed step blocks the release until it's understood.
+  task; a failed step blocks the release until it's understood. **No Play upload without every
+  scenario passing on a real phone**, and that includes `accessibility-off` (20 runs) through
+  the adb runner, which Marionet and the host test can't run: skipping the device check let
+  1.4.5 and 1.4.6 reach Google's review with a crash any `uiautomator dump` sets off
+  (`docs/play-rejection-1.4.6.md`).

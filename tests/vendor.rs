@@ -14,9 +14,17 @@ mod root_bounds;
 #[path = "../vendor/accesskit_winit/src/platform_impl/focus_guard.rs"]
 mod focus_guard;
 
+// The patched accesskit_android's panic guard (std only), which its JNI entry points use.
+#[path = "../vendor/accesskit_android/src/guard.rs"]
+mod guard;
+
 const LOCK: &str = include_str!("../Cargo.lock");
 const MANIFEST: &str = include_str!("../vendor/accesskit_winit/Cargo.toml");
 const ANDROID: &str = include_str!("../vendor/accesskit_winit/src/platform_impl/android.rs");
+const ADAPTER_MANIFEST: &str = include_str!("../vendor/accesskit_android/Cargo.toml");
+const INJECT: &str = include_str!("../vendor/accesskit_android/src/inject.rs");
+const EVENT: &str = include_str!("../vendor/accesskit_android/src/event.rs");
+const ADAPTER: &str = include_str!("../vendor/accesskit_android/src/adapter.rs");
 
 /// The `[[package]]` entry of `name` in the lockfile `lock`. Lines are trimmed: a Windows
 /// checkout may have turned the line ends into CRLF.
@@ -58,7 +66,116 @@ fn lockfile_with_crlf_line_ends_is_read_too() {
     let locked = locked_package(&crlf, "accesskit_winit");
     assert_eq!(version(locked), version(MANIFEST));
     // A crates.io entry, for the shape of a `source` line.
-    assert!(locked_package(&crlf, "accesskit_android").contains("source = \"registry+"));
+    assert!(locked_package(&crlf, "accesskit").contains("source = \"registry+"));
+}
+
+#[test]
+fn vendored_accesskit_android_matches_the_lockfile() {
+    // The patched adapter (docs/play-rejection-1.4.6.md) must be what Cargo builds: when
+    // accesskit_winit moves to a newer accesskit_android, the patch goes unused and the crash
+    // that Google Play rejected 1.4.5 and 1.4.6 for comes back.
+    let locked = locked_package(LOCK, "accesskit_android");
+    assert!(
+        !locked.contains("source = "),
+        "Cargo builds accesskit_android from crates.io, not from vendor/accesskit_android: \
+         re-apply the copy to the version accesskit_winit asks for\n{locked}"
+    );
+    assert_eq!(version(locked), version(ADAPTER_MANIFEST));
+}
+
+#[test]
+fn vendored_accesskit_android_names_its_changes() {
+    let upstream = format!("accesskit_android {}", version(ADAPTER_MANIFEST));
+    for (file, text) in [
+        ("inject.rs", INJECT),
+        ("event.rs", EVENT),
+        ("adapter.rs", ADAPTER),
+    ] {
+        assert!(
+            text.contains(&upstream) && text.contains("Changed by Rapalon Labs"),
+            "{file}'s header must name the release it was changed from ({upstream})"
+        );
+    }
+    // Events wait for accessibility to be on, and a JNI error doesn't panic.
+    assert!(EVENT.contains("\"isEnabled\""));
+    assert!(
+        !EVENT.contains(".unwrap()"),
+        "event.rs unwraps a JNI result"
+    );
+    // Every entry point Java calls is guarded.
+    for entry in [
+        "fn run_callback",
+        "fn create_accessibility_node_info",
+        "fn find_focus",
+        "fn perform_action",
+        "fn on_hover_event",
+    ] {
+        let body = INJECT
+            .split(&format!("extern \"system\" {entry}"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("inject.rs has no {entry}"));
+        let body = body.split("\nextern \"system\"").next().unwrap();
+        let body = body.split("\nfn ").next().unwrap();
+        assert!(body.contains("guarded_jni("), "{entry} isn't guarded");
+    }
+    assert_eq!(
+        INJECT.matches("extern \"system\" fn").count(),
+        5,
+        "a new JNI entry point needs guarded_jni"
+    );
+    // No lock that a panic poisoned turns into another panic.
+    assert!(!INJECT.contains(".lock().unwrap()"));
+    assert!(!INJECT.contains(".lock()\n"));
+    // No stale id reaches an unwrap.
+    assert!(!ADAPTER.contains("tree_state.node_by_id(id).unwrap()"));
+    assert!(!ADAPTER.contains("tree_state.node_by_id(target).unwrap()"));
+    // The winit adapter creates it inside catch_unwind.
+    assert!(ANDROID.contains("creating the adapter panicked"));
+}
+
+#[test]
+fn a_guarded_panic_gives_the_neutral_answer_and_logs_once() {
+    use std::sync::atomic::AtomicBool;
+    let flag = AtomicBool::new(false);
+    let answer = guard::guarded("findFocus", &flag, || -1, || panic!("a stale id"));
+    assert_eq!(answer, -1);
+    assert!(
+        !guard::first_failure(&flag),
+        "the first panic used up the one log line"
+    );
+    // A second panic gives the neutral answer again; a body that returns is untouched.
+    assert!(!guard::guarded(
+        "performAction",
+        &flag,
+        || false,
+        || panic!("again")
+    ));
+    assert_eq!(guard::guarded("findFocus", &flag, || -1, || 7), 7);
+}
+
+#[test]
+fn first_failure_is_true_once() {
+    use std::sync::atomic::AtomicBool;
+    let flag = AtomicBool::new(false);
+    assert!(guard::first_failure(&flag));
+    assert!(!guard::first_failure(&flag));
+    assert!(!guard::first_failure(&flag));
+}
+
+#[test]
+fn a_poisoned_lock_is_taken_all_the_same() {
+    use std::sync::Mutex;
+    let mutex = Mutex::new(vec![1]);
+    let poisoned = std::panic::catch_unwind(|| {
+        let mut values = mutex.lock().unwrap();
+        values.push(2);
+        panic!("an update panicked halfway");
+    });
+    assert!(poisoned.is_err());
+    assert!(mutex.is_poisoned());
+    // Upstream's `lock().unwrap()` panics here; the guard's `lock` goes on with the data.
+    assert!(std::panic::catch_unwind(|| mutex.lock().unwrap().len()).is_err());
+    assert_eq!(*guard::lock(&mutex), vec![1, 2]);
 }
 
 #[test]

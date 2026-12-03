@@ -11,7 +11,10 @@ files run three ways:
 | AI agent | anywhere with the Marionet MCP tools | the prompt below |
 
 Before a Google Play release, run them on a phone with one of the device runners and attach the
-result table to the release (AGENTS.md, "Git and pull requests").
+result table to the release (AGENTS.md, "Git and pull requests"). **No Play upload without
+every scenario passing on a real phone through the adb runner, `accessibility-off` (20 runs)
+included**: the host test can't see that scenario's crash, and Google Play rejected 1.4.5 and
+1.4.6 for it (`docs/play-rejection-1.4.6.md`).
 
 ## The scenarios
 
@@ -19,6 +22,7 @@ result table to the release (AGENTS.md, "Git and pull requests").
 
 | Scenario | What it checks |
 | --- | --- |
+| `accessibility-off` | Google Play's 1.4.5 and 1.4.6 crash (`docs/play-rejection-1.4.6.md`): an accessibility client reads the tree and goes (each step finds its node with a `uiautomator dump`), accessibility turns off, and only then a tap on `Seven`, `Open Navigation` and `Settings` and a drag of the Key vibration slider to its minimum. After each, the app must run in the process it was launched in, with no new record in `dumpsys activity exit-info`. It runs 20 times in one go (`"repeat": 20`). 1.4.6 aborts at the first tap. adb runner only: Marionet's accessibility service stays connected, so accessibility never turns off under it |
 | `basic-calculations` | 7 + 8, 9 × 6, 100 − 37, √144, 25², 81 ÷ 9, 3.5 × 4, 999 + 1, 50 ÷ 8, 12 × 12 in the Standard mode |
 | `scientific-precedence` | 12 + 7 × 3 = 33 in the Scientific mode, and its expression line |
 | `token-edit` | the expression line's parts as nodes: `Number 7` tapped at its centre (the caret goes after the 7), ⌫ and 9 give 39, `Operator +` changed into − gives −15 |
@@ -49,6 +53,14 @@ Each step is an object with one key:
 | `{ "start_again": true }` | starts the running activity again by its component (`am start -W -n <package>/android.app.NativeActivity`, without stopping it), which must go to the running activity, not start another one (adb runner only) |
 | `{ "same_process": true }` | the app runs in the process the last `launch` started (`pidof`): it hasn't ended and come back (adb runner only) |
 | `{ "edition": "free" }` | the steps up to the next `edition` are only for that edition: `free` (the free Play app and its test builds) or `pro` (CalcCraft Pro, an application ID ending in `.pro`); `any` ends the part. The other edition's steps are left out, not failed |
+| `{ "tap_after_off": "Seven" }` | finds the node (a dump), waits until `settings get secure accessibility_enabled` reads 0 (the dump's client has gone) and 2 s more (`-SettleMs`), then taps it: the crash's trigger (adb runner only; the host test taps) |
+| `{ "drag_after_off": "Key vibration" }` | the same with a finger drawn from the node's center past its left end in 0.6 s: a slider to its minimum (adb runner only) |
+| `{ "alive": true }` | the app runs in the process the last `launch` started and `dumpsys activity exit-info` has no record that wasn't there after that launch (a native or Java crash, an ANR, a self-exit), asked without a dump (adb runner only) |
+| `{ "platform": "android" }` | the steps up to the next `platform` need the phone (the Key vibration card, which the host's Settings leave out): the host test leaves them out, the device runners run them; `any` ends the part |
+
+A scenario may say `"repeat": 20` next to its steps: the adb runner runs it that many times in
+one go, each run from its own `launch` (`-Repeat <n>` overrides it, `-Repeat 1` for a quick
+look); the host test runs it once.
 
 A node's name is its `content-desc`, else its `text`. **Loosely** means without `,` `.` `'` `’`,
 spaces and non-breaking spaces on both sides, so that the scenarios' en-US numbers match the
@@ -85,8 +97,36 @@ adb devices                                    # the serial
 pwsh -File tests/device/run.ps1 -Serial <serial> -Package com.rapalon.calccraft.a11ytest `
     -Out target/device-results.md
 pwsh -File tests/device/run.ps1 -Serial <serial> -Scenario token-edit   # one of them
+pwsh -File tests/device/run.ps1 -Serial <serial> -Package <id> -Scenario accessibility-off `
+    -Out target/device-accessibility-off.md       # the crash recipe, 20 runs (some 15 minutes)
 pwsh -File tests/device/run.ps1 -SelfTest      # no phone: the script against a recorded dump
 ```
+
+`accessibility-off` needs accessibility off on the phone (no TalkBack, Marionet or other
+service on; a phone set up for the Marionet runner keeps accessibility on, so the recipe can't
+trigger there):
+its steps wait for it to turn off after each dump, and fail after 15 s if it doesn't. A failed
+step whose app ended under it says so (`the app ended: process … new exit records: … reason=5
+(APP CRASH(NATIVE))`). On One UI, a native crash also brings up Samsung's "Clear cache for
+CalcCraft?" dialog over the launcher (Google's evidence for 1.4.6); Back closes it.
+
+### By hand: TalkBack turned off with the app in front
+
+The other way the crash showed up in 1.4.6, not automated: TalkBack's first-run tutorial and the
+Accessibility Suite's notification prompt open on the first switch-on and need a person, and
+with TalkBack on, `input tap` only moves TalkBack's focus. On the phone, with the build under
+test:
+
+1. Note `adb shell settings get secure enabled_accessibility_services` and
+   `accessibility_enabled` (and `touch_exploration_enabled`).
+2. Turn TalkBack on (Settings → Accessibility → TalkBack), start CalcCraft, swipe through a few
+   keys and double-tap one.
+3. With CalcCraft in front, turn TalkBack off: its volume-key shortcut if one is set, else
+   `adb shell settings put secure enabled_accessibility_services "<the value noted>"` (and
+   `accessibility_enabled` likewise), which is what 1.4.6 was tested with.
+4. Tap a digit and open the navigation menu. The app must stay (same `pidof`, no new
+   `dumpsys activity exit-info` record).
+5. Put the three settings back exactly as noted (`settings put secure …`), and check them.
 
 It prints a line per step while it runs, then a table of every step (`PASS`, `FAIL` with the
 reason and the names on screen, `SKIP` after a failure) and one of the scenarios, and exits with

@@ -1,0 +1,23 @@
+{
+  "name": "accessibility-off",
+  "description": "Google Play's 1.4.5 and 1.4.6 crash (docs/play-rejection-1.4.6.md): an accessibility client reads the tree and goes (each step finds its node with a uiautomator dump), accessibility turns off, and then a tap or a drag changes the screen. 1.4.6 aborted at the first such tap. After every step the app must still run in the process it was launched in, with no new exit record. Run 20 times in one go.",
+  "repeat": 20,
+  "steps": [
+    { "launch": true },
+    { "open": "Standard Calculator" },
+    { "tap": "Clear" },
+    { "alive": true },
+    { "tap_after_off": "Seven" },
+    { "alive": true },
+    { "display": "7" },
+    { "tap_after_off": "Open Navigation" },
+    { "alive": true },
+    { "tap_after_off": "Settings" },
+    { "alive": true },
+    { "platform": "android" },
+    { "scroll_to": "Key vibration" },
+    { "drag_after_off": "Key vibration" },
+    { "alive": true },
+    { "platform": "any" }
+  ]
+}

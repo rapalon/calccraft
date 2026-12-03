@@ -40,7 +40,11 @@ param(
     [int] $Retries = 6,
     [int] $DelayMs = 400,
     # A file to write the result table to, as Markdown (for the release's notes).
-    [string] $Out
+    [string] $Out,
+    # How many times each scenario runs; 0 takes the scenario's own `repeat` (1 if it has none).
+    [int] $Repeat = 0,
+    # How long the `*_after_off` steps wait once accessibility is off, before they touch the app.
+    [int] $SettleMs = 2000
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,9 +57,51 @@ $dumpHere = Join-Path ([IO.Path]::GetTempPath()) "calccraft-window-dump-$PID.xml
 $recordedDump = $null
 $knownSteps = 'launch', 'open', 'tap', 'taps', 'tap_if_present', 'expect', 'expect_prefix',
     'expect_contains', 'expect_absent', 'display', 'expression', 'edition', 'scroll_to',
-    'expect_checked', 'start_again', 'same_process'
-# The app's process after the last `launch`, for `same_process`.
+    'expect_checked', 'start_again', 'same_process', 'platform', 'tap_after_off',
+    'drag_after_off', 'alive'
+# The app's process after the last `launch`, for `same_process` and `alive`.
 $launchedPid = $null
+# Android's exit records of the app after the last `launch`, for `alive`.
+$launchedExits = @()
+
+# Android's exit records of the app (`dumpsys activity exit-info`), one "timestamp pid reason"
+# line each, newest first. Android keeps a limited number, so `alive` looks for a record that
+# wasn't there before rather than counting them.
+function Get-ExitRecords {
+    ConvertFrom-ExitInfo @(& $Adb -s $Serial shell dumpsys activity exit-info $Package 2>&1)
+}
+
+# The records of a `dumpsys activity exit-info` output (see Get-ExitRecords).
+function ConvertFrom-ExitInfo([object[]] $lines) {
+    $records = [Collections.Generic.List[string]]::new()
+    $current = $null
+    foreach ($line in $lines) {
+        if ("$line" -match 'timestamp=(\S+ \S+) pid=(\d+)') {
+            $current = "$($Matches[1]) pid=$($Matches[2])"
+        } elseif ($current -and "$line" -match 'reason=(\d+ \([^)]*\))') {
+            $records.Add("$current reason=$($Matches[1])")
+            $current = $null
+        }
+    }
+    # One by one into the pipeline; callers collect them with @().
+    $records
+}
+
+# Waits until no accessibility client is connected (`accessibility_enabled` is 0, as after a
+# `uiautomator dump` has disconnected), then $SettleMs more. That is the moment Google Play's
+# crawler left 1.4.5 and 1.4.6 in: the next change of the app's screen aborted them
+# (docs/play-rejection-1.4.6.md).
+function Wait-AccessibilityOff {
+    for ($i = 0; $i -lt 60; $i++) {
+        $enabled = ((& $Adb -s $Serial shell settings get secure accessibility_enabled 2>&1) -join '').Trim()
+        if ($enabled -eq '0' -or $enabled -eq 'null') {
+            Start-Sleep -Milliseconds $SettleMs
+            return
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'accessibility stays on (an accessibility service runs?): this step needs it off'
+}
 # The app's edition for `edition` steps: CalcCraft Pro (an application ID ending in .pro) has
 # every colour theme unlocked; the other Play builds are the free app.
 function Get-Edition([string] $Id) { if ($Id -clike '*.pro') { 'pro' } else { 'free' } }
@@ -106,6 +152,8 @@ function Get-Screen {
             Name    = $name
             X       = [int](($left + $right) / 2)
             Y       = [int](($top + $bottom) / 2)
+            Left    = $left
+            Right   = $right
             Checked = $node.GetAttribute('checked') -ceq 'true'
         }
     }
@@ -159,7 +207,38 @@ function Invoke-Step([string] $Op, $Arg) {
                 throw 'the app showed no "Open Navigation" after its start'
             }
             $script:launchedPid = (Invoke-Adb shell pidof $Package) -join ' '
+            $script:launchedExits = @(Get-ExitRecords)
         }
+        'tap_after_off' {
+            # The crash recipe of docs/play-rejection-1.4.6.md: the node is found with a dump
+            # (an accessibility client connects, reads the tree and goes), then, once
+            # accessibility is off again, a finger taps it.
+            $node = Find-Node { $_.Name -ceq $Arg }
+            if (-not $node) { throw "no node named `"$Arg`"" }
+            Wait-AccessibilityOff
+            Invoke-Adb shell input tap $node.X $node.Y | Out-Null
+            Start-Sleep -Milliseconds ($DelayMs * 3)
+        }
+        'drag_after_off' {
+            # The same with a slider: a finger drawn from its middle past its left end, to the
+            # minimum (Google's evidence showed the Key vibration slider at 1 %).
+            $node = Find-Node { $_.Name -ceq $Arg }
+            if (-not $node) { throw "no node named `"$Arg`"" }
+            Wait-AccessibilityOff
+            $to = [Math]::Max(0, $node.Left - 40)
+            Invoke-Adb shell input swipe $node.X $node.Y $to $node.Y 600 | Out-Null
+            Start-Sleep -Milliseconds ($DelayMs * 3)
+        }
+        'alive' {
+            # Still the process of the last `launch`, and no new exit record (a crash, native or
+            # Java, an ANR, a self-exit). Asked without a dump, so as not to wake accessibility.
+            $now = (& $Adb -s $Serial shell pidof $Package 2>&1) -join ' '
+            $new = @(Get-ExitRecords | Where-Object { $script:launchedExits -notcontains $_ })
+            if (-not $script:launchedPid -or $now -cne $script:launchedPid -or $new.Count) {
+                throw "the app ended: process $($script:launchedPid) after launch, now `"$now`"; new exit records: $($new -join '; ')"
+            }
+        }
+        'platform' { }
         'start_again' {
             # The running activity started again by its component, as a test crawler does
             # (docs/play-rejection-1.4.5.md): it must take the intent, not stack a second one.
@@ -261,16 +340,37 @@ if ($SelfTest) {
     foreach ($id in 'com.rapalon.calccraft', 'com.rapalon.calccraft.test', 'com.rapalon.calccraft.a11ytest') {
         Test-That ((Get-Edition $id) -ceq 'free') "$id is not the free edition"
     }
+    # Exit records as Android 17 writes them (the Samsung's 1.4.6 crash, task 1bacdcbd).
+    $exitInfo = @(
+        '  package: com.rapalon.calccraft.rej146',
+        '    Historical Process Exit for uid=10353',
+        '        ApplicationExitInfo #0:',
+        '          timestamp=2026-12-02 13:36:42.463 pid=18597 realUid=10353 packageUid=10353 definingUid=10353 user=0',
+        '          process=com.rapalon.calccraft.rej146 reason=5 (APP CRASH(NATIVE)) subreason=0 (UNKNOWN) status=6',
+        '        ApplicationExitInfo #1:',
+        '          timestamp=2026-12-02 13:35:12.931 pid=17570 realUid=10353 packageUid=10353 definingUid=10353 user=0',
+        '          process=com.rapalon.calccraft.rej146 reason=10 (USER REQUESTED) subreason=23 (FORCE STOP) status=0'
+    )
+    $records = @(ConvertFrom-ExitInfo $exitInfo)
+    Test-That ($records.Count -eq 2) "exit-info gives $($records.Count) records, not 2: $($records -join '; ')"
+    Test-That ($records[0] -ceq '2026-12-02 13:36:42.463 pid=18597 reason=5 (APP CRASH(NATIVE)') "exit record: $($records[0])"
+    Test-That (@(ConvertFrom-ExitInfo @()).Count -eq 0) 'no exit-info gives records'
 
     $files = @(Get-ChildItem $scenarioDir -Filter *.json)
     Test-That ($files.Count -ge 6) "only $($files.Count) scenarios"
     foreach ($file in $files) {
         $json = Get-Content $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
         Test-That ($json.name -ceq $file.BaseName) "$($file.Name) is named $($json.name)"
+        if ($json.PSObject.Properties['repeat']) {
+            Test-That ([int]$json.repeat -ge 1) "$($file.Name): repeat $($json.repeat)"
+        }
         foreach ($step in $json.steps) {
             $properties = @($step.PSObject.Properties)
             Test-That ($properties.Count -eq 1) "$($file.Name): a step with $($properties.Count) keys"
             Test-That ($knownSteps -ccontains $properties[0].Name) "$($file.Name): an unknown step $($properties[0].Name)"
+            if ($properties[0].Name -ceq 'platform') {
+                Test-That (@('android', 'any') -ccontains $properties[0].Value) "$($file.Name): platform $($properties[0].Value)"
+            }
         }
     }
     if ($problems.Count) {
@@ -290,47 +390,65 @@ $installed = (& $Adb -s $Serial shell pm path $Package 2>&1) -join ' '
 if ($installed -notmatch 'package:') { throw "$Package isn't installed on $Serial" }
 
 $files = Get-ChildItem $scenarioDir -Filter *.json | Sort-Object Name
+# `pwsh -File run.ps1 -Scenario a,b` hands the list over as one string "a,b".
+if ($Scenario) { $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ }) }
 if ($Scenario) { $files = $files | Where-Object { $Scenario -contains $_.BaseName } }
 if (-not $files) { throw "no scenarios in $scenarioDir match $($Scenario -join ', ')" }
 
 $rows = [Collections.Generic.List[object]]::new()
 foreach ($file in $files) {
     $json = Get-Content $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-    $failed = $false
-    $number = 0
-    $skipping = $false
-    foreach ($step in $json.steps) {
-        $number++
-        $property = @($step.PSObject.Properties)[0]
-        $op = $property.Name
-        $arg = $property.Value
-        # `edition`: the steps up to the next one are only for that edition ("any": for all);
-        # the others' steps leave no row.
-        if ($op -ceq 'edition') {
-            $skipping = $arg -cne 'any' -and $arg -cne (Get-Edition $Package)
-            continue
-        }
-        if ($skipping) { continue }
-        $shown = if ($arg -is [array]) { $arg -join ', ' } else { "$arg" }
-        $row = [pscustomobject]@{
-            Scenario = $json.name
-            Step     = $number
-            Action   = "$op $shown".Trim()
-            Result   = 'SKIP'
-            Detail   = ''
-        }
-        if (-not $failed) {
-            try {
-                Invoke-Step $op $arg
-                $row.Result = 'PASS'
-            } catch {
-                $row.Result = 'FAIL'
-                $row.Detail = $_.Exception.Message
-                $failed = $true
+    # `repeat`: how often the scenario runs in one go (the crash recipe's 20 times), unless
+    # -Repeat says otherwise.
+    $runs = $Repeat
+    if ($runs -le 0) {
+        $runs = if ($json.PSObject.Properties['repeat']) { [int]$json.repeat } else { 1 }
+    }
+    for ($run = 1; $run -le $runs; $run++) {
+        $label = if ($runs -gt 1) { "$($json.name) #$run" } else { $json.name }
+        $failed = $false
+        $number = 0
+        $skipping = $false
+        foreach ($step in $json.steps) {
+            $number++
+            $property = @($step.PSObject.Properties)[0]
+            $op = $property.Name
+            $arg = $property.Value
+            # `edition`: the steps up to the next one are only for that edition ("any": for
+            # all); the others' steps leave no row. `platform` ("android" or "any") only tells
+            # the host test which steps a phone alone can run: here they all run.
+            if ($op -ceq 'edition') {
+                $skipping = $arg -cne 'any' -and $arg -cne (Get-Edition $Package)
+                continue
             }
+            if ($op -ceq 'platform') { continue }
+            if ($skipping) { continue }
+            $shown = if ($arg -is [array]) { $arg -join ', ' } else { "$arg" }
+            $row = [pscustomobject]@{
+                Scenario = $label
+                Step     = $number
+                Action   = "$op $shown".Trim()
+                Result   = 'SKIP'
+                Detail   = ''
+            }
+            if (-not $failed) {
+                try {
+                    Invoke-Step $op $arg
+                    $row.Result = 'PASS'
+                } catch {
+                    $row.Result = 'FAIL'
+                    $row.Detail = $_.Exception.Message
+                    $failed = $true
+                    # A step that failed because the app ended under it (a crash on the tap
+                    # before) says so.
+                    if ($launchedPid -and $op -cne 'alive' -and $op -cne 'launch') {
+                        try { Invoke-Step 'alive' $true } catch { $row.Detail += " | $($_.Exception.Message)" }
+                    }
+                }
+            }
+            $rows.Add($row)
+            Write-Host ('{0,-26} {1,3} {2,-4} {3}' -f $row.Scenario, $row.Step, $row.Result, $row.Action)
         }
-        $rows.Add($row)
-        Write-Host ('{0,-26} {1,3} {2,-4} {3}' -f $row.Scenario, $row.Step, $row.Result, $row.Action)
     }
 }
 Remove-Item $dumpHere -ErrorAction SilentlyContinue
