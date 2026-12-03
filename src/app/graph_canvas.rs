@@ -174,6 +174,10 @@ impl CalculatorApp {
             let pinch = ctx
                 .input(|i| i.multi_touch())
                 .filter(|touch| response.sense.senses_drag() && rect.contains(touch.start_pos));
+            // A touch screen has no hover, so while tracing one finger is the trace pointer: it
+            // moves it instead of dragging the graph (BUG-05). Two fingers still pan and zoom
+            // (`pinch`), and a mouse, which has no touches, still drags, as on Windows.
+            let finger_traces = self.graphing.tracing && ctx.input(|i| i.any_touches());
             if let Some(touch) = pinch {
                 let d = touch.translation_delta;
                 let at = touch.center_pos - rect.min;
@@ -186,7 +190,7 @@ impl CalculatorApp {
                     self.graphing.view = view;
                     self.graphing.manual = true;
                 }
-            } else if response.dragged_by(PointerButton::Primary) {
+            } else if response.dragged_by(PointerButton::Primary) && !finger_traces {
                 let d = response.drag_delta();
                 if d != egui::Vec2::ZERO {
                     self.graphing.view = self.graphing.view.dragged(d.x as f64, d.y as f64, w, h);
@@ -228,6 +232,11 @@ impl CalculatorApp {
                 if !response.dragged() && pinch.is_none() {
                     pointer = ctx.pointer_hover_pos().map(|p| p - rect.min);
                 }
+            }
+            if finger_traces && pinch.is_none() && response.is_pointer_button_down_on() {
+                pointer = ctx
+                    .pointer_interact_pos()
+                    .map(|p| p.clamp(rect.min, rect.max) - rect.min);
             }
             if response.clicked() {
                 response.request_focus();
