@@ -5731,6 +5731,9 @@ mod tests {
     use super::*;
     use egui::accesskit::{Action, NodeId, Role};
 
+    /// Evidence for the review of agusev's PRs #27 and #28 (docs/reviews/agusev-prs-2026-12.md).
+    mod agusev_review_tests;
+
     const GRAPH_WINDOW: egui::Vec2 = vec2(1000.0, 700.0);
 
     #[test]

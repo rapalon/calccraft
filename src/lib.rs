@@ -1,6 +1,8 @@
 //! CalcCraft, a clone of the Windows 11 Calculator. `main.rs` starts it on desktops and in the
 //! browser; on Android, the system loads this library and calls `android_main`.
 
+#[cfg(test)]
+mod agusev_review_tests;
 mod app;
 mod brand;
 pub mod channel;
