@@ -711,6 +711,14 @@ mod tests {
 
     /// A regular user whose first launch was day 0, now at `day`, with the asks on.
     fn asking(day: i64) -> SupportState {
+        let mut state = asking_without_review(day);
+        // The rating's paths stay tested for the release that adds the Play library.
+        state.ask_cfg.review_enabled = true;
+        state
+    }
+
+    /// The same user with the build's own config: this release has no rating.
+    fn asking_without_review(day: i64) -> SupportState {
         let mut state = regular();
         state.asks_on = true;
         state.stats.first_day = Some(0);
@@ -878,6 +886,50 @@ mod tests {
         blur(&mut state, true, 14_000);
         assert_eq!(state.thanks_until_ms, None);
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn this_release_asks_for_no_rating_and_thanks_neutrally_after_a_share() {
+        let ctx = Context::default();
+        let mut state = asking_without_review(3);
+        assert!(!state.ask_cfg.review_enabled);
+        let (_, calls) = counting_review!(state);
+        // The first ask of the gate is the share card, never a rating.
+        calm_moment(&ctx, &mut state, 3);
+        assert!(state.share_card.is_some());
+        assert_eq!(state.stats.rate_asks, 0);
+        state.share_card = None;
+        // A share, and the way back: only the thank-you; no review now or later.
+        state.note_share_started();
+        let run = |state: &mut SupportState, focused: bool, ms: u64| {
+            set_time(state, at(3, ms));
+            let mut output = ctx.run_ui(
+                RawInput {
+                    focused,
+                    ..Default::default()
+                },
+                |ui| state.begin_frame(ui.ctx(), true, false, false),
+            );
+            output.textures_delta.clear();
+        };
+        run(&mut state, false, 5000);
+        run(&mut state, true, 9000);
+        assert_eq!(state.thanks_until_ms, Some(at(3, 14_000).millis));
+        assert_eq!(state.review_at_ms, None);
+        run(&mut state, true, 12_000);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert_eq!(state.stats.rate_asks, 0);
+        // No string of the build asks for a rating.
+        let own = include_str!("../../locales/calccraft.txt").to_lowercase();
+        for line in own.lines().filter(|l| l.starts_with("calccraft.ask.")) {
+            for word in ["rate", "rating", "review", "stars"] {
+                assert!(
+                    !line.split(|c: char| !c.is_alphabetic()).any(|w| w == word),
+                    "{line}"
+                );
+            }
+        }
+        assert!(!own.contains("calccraft.ask.thanksrate"));
     }
 
     #[test]

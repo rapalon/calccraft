@@ -61,7 +61,10 @@ What goes in it (`CalculatorApp::save`, `src/app.rs:2770-2789`; keys at `src/app
   fields at `stats.rs:17-47`, written by `SupportState::save`, `src/support/view.rs:199`):
   launches, active days, calculations, reminder cycles, the interval ladder step, day numbers
   (first day, last active day, last/next cycle, dot since, pause until, supporter until),
-  `donate_clicked_ever`, shares, popups shown, and the demo-mode flag. Counters and local day
+  `donate_clicked_ever`, shares, popups shown, and the demo-mode flag; since the share card
+  (Android's asks, `docs/support-prompt.md` section 13.5) also the day of the last ask, the share
+  card's count, last day and "Share was pressed" flag, and the rating counters, which stay 0
+  while the app has no rating request. Counters and local day
   numbers only: no identifier (`stats.rs:14-15`).
 
 Not stored: the calculators' history and memory, the graphing equations and variables, the

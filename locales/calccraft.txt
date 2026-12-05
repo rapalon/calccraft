@@ -72,7 +72,7 @@ CalcCraft.Ask.ShareTitle=Share CalcCraft with three friends
 CalcCraft.Ask.ShareBody=Telling friends is the best way to support CalcCraft. It's free and takes a moment.
 CalcCraft.Ask.ShareButton=Share
 CalcCraft.Ask.NotNow=Not now
-CalcCraft.Ask.ThanksRate=Thanks for sharing! If you have a minute, rate CalcCraft
+CalcCraft.Ask.Thanks=Thanks for sharing!
 
 [en-GB]
 CalcCraft.Language=Language

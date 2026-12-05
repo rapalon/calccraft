@@ -528,11 +528,22 @@ the free and the Pro app; Pro only lacks the upsell (its support popup is alread
 `PromptMode::Supporter`). No network, no telemetry: the counters are fields of the same local
 `SupportStatsV2` record.
 
+**What ships now, and what waits (decision: question bcc40ff0, 2026-12-05).** This release
+ships the share card, the one-ask queue, the gate and a neutral "Thanks for sharing!" after a
+share, **without any rating call and without any Google library**. The rating (`Rate`, the
+rating after a share, section 13.3's second half and section 13.6) is specified below but off in
+every build and channel: `asks::REVIEW_ENABLED` is `false`, `AskConfig::review_enabled` follows it,
+`platform_requester()` is the no-op `NoReview`, no JNI call to a review class exists in the
+running code, and no string in the app asks for a rating. A later, separate task adds Google's
+Play In-App Review library to the `play-*` channels only; it then flips `REVIEW_ENABLED` and adds
+`ReviewHelper` (and the strings it needs, a rating-asking toast included), with PRIVACY.md and
+docs/play-data-safety.md. Wherever below says "rating", read "when `REVIEW_ENABLED`".
+
 ### 13.1 Asks and the queue
 
 | Ask | What the user sees |
 | --- | --- |
-| `Rate` | Google Play's own In-App Review dialog (`ReviewManager`). CalcCraft draws nothing: Play decides whether the dialog shows (it has its own quota) and returns no result. |
+| `Rate` (**off in this release**) | Google Play's own In-App Review dialog (`ReviewManager`). CalcCraft draws nothing: Play decides whether the dialog shows (it has its own quota) and returns no result. |
 | `ShareThree` | A small card under the display: "Help CalcCraft grow: share it with three friends." with **Share** and **Not now**. Share opens the system share sheet with the existing text and link (`rapalon.com/calccraft`, no store link). |
 | `Support` | The existing support popup (sections 2 and 8). Unchanged, except for the queue's two rules below. |
 
@@ -545,8 +556,9 @@ One queue (`src/support/asks.rs`, pure, time passed in) decides. The rules:
    ask and is not held back.
 3. **Calm moment only**, the one of section 2.5: focused, a calculator mode with nothing open,
    3 s after a successful `=` with no input since. Never mid-input.
-4. **Priority** when several are due: `Rate`, then `ShareThree`, then `Support`. With the gap
-   below this puts them about a week apart, in that order.
+4. **Priority** when several are due: `Rate` (when enabled), then `ShareThree`, then `Support`.
+   With the gap below this puts them about a week apart, in that order. In this release the queue
+   is `ShareThree`, then `Support`.
 5. **Never on the first open or the first day.**
 
 ### 13.2 The engagement gate (defaults, `AskConfig::default()`)
@@ -571,15 +583,18 @@ All of these hold before `Rate` or `ShareThree` may show:
 Fast mode (section 6) uses 2 launches, 2 active days and 1 day since first, all other values as
 they are, with its day numbers being minutes.
 
-### 13.3 Rating after a share
+### 13.3 Thank-you after a share (and the rating after it, when enabled)
 
 A share is user-initiated, so it isn't an unsolicited ask and doesn't use the session's slot.
 Whenever the user shares (the app link from the share ask, the support popup's "Tell a friend",
 the Pro thank-you glyph, or a graph from the Graphing mode), the app can't know whether the share
 was sent. So it only notes that a share sheet is open (`share_pending`), and when the activity
-gets the focus back after having lost it, it shows the note **"Thanks for sharing! If you have a
-minute, rate CalcCraft"** (a toast, also read as a live region) and requests the review after
-`after_share_delay_ms`. It is skipped when the rating cool-downs say no (`rate_max`, or the last
+gets the focus back after having lost it, it shows the toast **"Thanks for sharing!"** (also read
+as a live region; key `CalcCraft.Ask.Thanks`). That is all this release does.
+
+With `REVIEW_ENABLED` (later), the same return also requests the review after
+`after_share_delay_ms`, and the toast is the same neutral one (no wording that asks for a
+rating, unless the later task decides otherwise). The request is skipped when the rating cool-downs say no (`rate_max`, or the last
 request is newer than `after_share_rate_gap_days`) or when a rating was already requested in
 this session. It doesn't need the whole engagement gate (a share is the signal), but never on the first day: it needs `now.day > first_day`. It still sets
 `last_ask_day`, so the gap holds for the asks that follow.
@@ -608,15 +623,16 @@ calm moment (at least 3 days after their first launch, which is already behind t
 
 ### 13.6 The Play review library
 
-`ReviewRequester` is the seam (`NoReview` off Android). On Android the request goes through JNI
+`ReviewRequester` is the seam. It is `NoReview` in every build of this release (the Android
+`PlayReview` JNI requester is compiled but only chosen when `REVIEW_ENABLED`). When enabled, on Android the request goes through JNI
 to the static `com.rapalon.calccraft.ReviewHelper.request(Activity)`, found through the
 activity's class loader; where that class doesn't exist the call fails quietly and nothing
 happens. The dialog shows only for builds installed from Google Play (internal testing
 included).
 
-**Open (not in this change):** `ReviewHelper` needs Google's `com.google.android.play:review`
+**Deferred to the Play library task:** `ReviewHelper` needs Google's `com.google.android.play:review`
 library (and its `play-core-common` and `play-services-tasks` dependencies), proprietary AARs
 that this Gradle-less build (`android/build-apk.ps1`: javac, d8, aapt2) doesn't have. Until the
 build takes them (play channels only, pinned by SHA-256, with PRIVACY.md and
 docs/play-data-safety.md updated: Google Play does its own network I/O, the app none), the
-rating requests are sent to nothing, while every counter and cool-down still runs as above.
+rating stays off: no `Rate` ask, no review request after a share, and its counters stay 0.

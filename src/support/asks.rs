@@ -7,6 +7,13 @@
 use super::policy::{MomentContext, SupportPolicyConfig, Timestamp};
 use super::stats::SupportStats;
 
+/// Whether this build asks for a rating at all (section 13.6). It is off in every channel until the
+/// Play In-App Review library is added to the `play-*` builds (a later task): then this is the
+/// one switch to flip (with `ReviewHelper` on the Java side). While it is off the queue holds
+/// only the share card and the support popup, nothing calls the review class, and the thank-you
+/// after a share asks for nothing.
+pub const REVIEW_ENABLED: bool = false;
+
 /// One of the things the app may ask of a user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {
@@ -21,6 +28,8 @@ pub enum Ask {
 /// Every threshold of the asks. `Default` holds the proposed values (section 13.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AskConfig {
+    /// Whether the rating request exists (`REVIEW_ENABLED`; the tests turn it on).
+    pub review_enabled: bool,
     /// The engagement gate: launches, days with a calculation, and days since the first launch.
     pub min_launches: u32,
     pub min_active_days: u32,
@@ -44,6 +53,7 @@ pub struct AskConfig {
 impl Default for AskConfig {
     fn default() -> Self {
         Self {
+            review_enabled: REVIEW_ENABLED,
             min_launches: 4,
             min_active_days: 3,
             min_days_since_first: 3,
@@ -88,7 +98,8 @@ pub fn gap_passed(stats: &SupportStats, cfg: &AskConfig, now: Timestamp) -> bool
 }
 
 fn rate_due(stats: &SupportStats, cfg: &AskConfig, now: Timestamp) -> bool {
-    stats.rate_asks < cfg.rate_max
+    cfg.review_enabled
+        && stats.rate_asks < cfg.rate_max
         && stats
             .last_rate_day
             .is_none_or(|day| now.day - day >= cfg.rate_gap_days)
@@ -159,7 +170,8 @@ pub fn rate_after_share(
     now: Timestamp,
     rated_this_session: bool,
 ) -> bool {
-    !rated_this_session
+    cfg.review_enabled
+        && !rated_this_session
         && stats.first_day.is_some_and(|first| now.day > first)
         && stats.rate_asks < cfg.rate_max
         && stats
@@ -197,14 +209,12 @@ impl ReviewRequester for NoReview {
 
 /// The requester of this build.
 pub fn platform_requester() -> &'static dyn ReviewRequester {
+    // The no-op until `REVIEW_ENABLED`: nothing reaches the Java side in any build.
     #[cfg(target_os = "android")]
-    {
-        &crate::app::android::PlayReview
+    if REVIEW_ENABLED {
+        return &crate::app::android::PlayReview;
     }
-    #[cfg(not(target_os = "android"))]
-    {
-        &NoReview
-    }
+    &NoReview
 }
 
 #[cfg(test)]
@@ -239,10 +249,51 @@ mod tests {
         }
     }
 
+    /// The config with the rating on: what the Play library's release will ship.
+    fn enabled() -> AskConfig {
+        AskConfig {
+            review_enabled: true,
+            ..AskConfig::default()
+        }
+    }
+
+    #[test]
+    fn this_release_has_no_rating_anywhere() {
+        const { assert!(!REVIEW_ENABLED) };
+        let cfg = AskConfig::default();
+        assert!(!cfg.review_enabled && !AskConfig::fast().review_enabled);
+        // The queue is the share card, then the support popup, a week apart; never a rating.
+        let mut stats = regular();
+        let mut order = Vec::new();
+        for day in 0..400 {
+            if let Some(ask) = next_ask(
+                &stats,
+                &cfg,
+                at(day),
+                calm(),
+                true,
+                &SupportPolicyConfig::default(),
+            ) {
+                assert_ne!(ask, Ask::Rate);
+                order.push((day, ask));
+                stats = on_ask_shown(&stats, ask, at(day));
+            }
+        }
+        assert!(order.iter().any(|&(_, a)| a == Ask::ShareThree));
+        assert!(order.iter().any(|&(_, a)| a == Ask::Support));
+        assert!(
+            order
+                .windows(2)
+                .all(|w| w[1].0 - w[0].0 >= cfg.ask_gap_days)
+        );
+        assert!(!rate_after_share(&stats, &cfg, at(500), false));
+        assert_eq!(stats.rate_asks, 0);
+    }
+
     fn next(stats: &SupportStats, day: i64, moment: MomentContext, support: bool) -> Option<Ask> {
         next_ask(
             stats,
-            &AskConfig::default(),
+            &enabled(),
             at(day),
             moment,
             support,
@@ -295,7 +346,7 @@ mod tests {
 
     #[test]
     fn the_queue_goes_rate_then_share_then_support_a_week_apart() {
-        let cfg = AskConfig::default();
+        let cfg = enabled();
         let mut stats = regular();
         let mut order = Vec::new();
         for day in 3..400 {
@@ -373,7 +424,7 @@ mod tests {
 
     #[test]
     fn a_rating_after_a_share_respects_the_first_day_and_the_cool_downs() {
-        let cfg = AskConfig::default();
+        let cfg = enabled();
         let mut stats = SupportStats {
             first_day: Some(5),
             ..SupportStats::default()

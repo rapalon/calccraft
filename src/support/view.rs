@@ -461,11 +461,13 @@ impl SupportState {
                 self.share_pending = Some(true);
             } else if left {
                 self.share_pending = None;
+                // The neutral thank-you always shows; it asks for nothing.
+                self.thanks_until_ms = Some(now.millis + THANKS_MS);
+                // The rating after it exists only where `REVIEW_ENABLED` (not in any build yet).
                 if asks::rate_after_share(&self.stats, &self.ask_cfg, now, self.rated_this_session)
                 {
                     self.stats = asks::on_rate_after_share(&self.stats, now);
                     self.rated_this_session = true;
-                    self.thanks_until_ms = Some(now.millis + THANKS_MS);
                     self.review_at_ms = Some(now.millis + self.ask_cfg.after_share_delay_ms);
                 }
             }
@@ -745,7 +747,7 @@ impl SupportState {
         let text = if self.copied_until_ms.is_some() {
             tr("CalcCraft.Support.LinkCopied")
         } else if self.thanks_until_ms.is_some() {
-            tr("CalcCraft.Ask.ThanksRate")
+            tr("CalcCraft.Ask.Thanks")
         } else {
             return;
         };
