@@ -146,7 +146,8 @@ Open the ☰ menu, or press `Alt+3`.
 - **Explore:** pan by dragging, zoom with the wheel, a pinch on a touch screen, the + and −
   buttons or `Ctrl` + plus and minus. The view fits the equations by itself until you move it; the graph view button
   (`Ctrl+0`) brings that back. Hover a curve to read a point, or turn on tracing and move its
-  pointer with the arrow keys.
+  pointer with the arrow keys. On a touch screen, one finger moves the trace pointer while
+  tracing is on; two fingers pan and zoom.
 - **Sliders:** free variables get them: `y = mx + b` gets `m` and `b`, each with its minimum,
   step and maximum.
 - **Function analysis:** domain, range, intercepts, minima and maxima, inflection points,

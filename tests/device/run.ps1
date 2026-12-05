@@ -58,7 +58,9 @@ $recordedDump = $null
 $knownSteps = 'launch', 'open', 'tap', 'taps', 'tap_if_present', 'expect', 'expect_prefix',
     'expect_contains', 'expect_absent', 'display', 'expression', 'edition', 'scroll_to',
     'expect_checked', 'start_again', 'same_process', 'platform', 'tap_after_off',
-    'drag_after_off', 'alive'
+    'drag_after_off', 'alive', 'drag', 'expect_name_kept', 'expect_name_changed'
+# The name of the node the last `drag` drew a finger across, before the drag.
+$dragged = $null
 # The app's process after the last `launch`, for `same_process` and `alive`.
 $launchedPid = $null
 # Android's exit records of the app after the last `launch`, for `alive`.
@@ -263,6 +265,26 @@ function Invoke-Step([string] $Op, $Arg) {
             Invoke-Tap $Arg
         }
         'tap' { Invoke-Tap $Arg }
+        'drag' {
+            # One finger drawn across a node whose name starts with the argument (the graph,
+            # whose name holds its window), through its middle from 30 % to 70 % of its width.
+            $node = Find-Node { $_.Name.StartsWith($Arg, [StringComparison]::Ordinal) }
+            if (-not $node) { throw "no node named `"$Arg...`"" }
+            $script:dragged = $node.Name
+            $from = [int]($node.Left + 0.3 * ($node.Right - $node.Left))
+            $to = [int]($node.Left + 0.7 * ($node.Right - $node.Left))
+            Invoke-Adb shell input swipe $from $node.Y $to $node.Y 600 | Out-Null
+            Start-Sleep -Milliseconds ($DelayMs * 2)
+        }
+        { $_ -ceq 'expect_name_kept' -or $_ -ceq 'expect_name_changed' } {
+            # Whether the last `drag` moved its node: its name is the same, or another.
+            $node = Find-Node { $_.Name.StartsWith($Arg, [StringComparison]::Ordinal) }
+            if (-not $node) { throw "no node named `"$Arg...`"" }
+            $kept = $node.Name -ceq $script:dragged
+            if ($kept -ne ($Op -ceq 'expect_name_kept')) {
+                throw "`"$($script:dragged)`" became `"$($node.Name)`""
+            }
+        }
         'scroll_to' {
             # A finger drawn up the middle of the screen until the node shows (Settings on a
             # low screen).

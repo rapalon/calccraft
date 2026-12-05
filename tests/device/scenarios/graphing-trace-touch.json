@@ -1,0 +1,20 @@
+{
+  "name": "graphing-trace-touch",
+  "description": "BUG-05: x^2 graphed, tracing on, one finger drawn across the graph moves the trace pointer and leaves the graph where it is (its name, which holds its window, stays). With tracing off, the same drag pans the graph (its name changes).",
+  "steps": [
+    { "launch": true },
+    { "open": "Graphing Calculator" },
+    { "tap_if_present": "Switch to equation mode" },
+    { "tap": "Enter an expression" },
+    { "taps": ["X", "'X' to the exponent", "Two", "Submit"] },
+    { "tap_if_present": "Switch to graph mode" },
+    { "expect_contains": "displaying 1 equations" },
+    { "tap": "Start tracing" },
+    { "expect": "Stop tracing" },
+    { "drag": "Graph viewing window" },
+    { "expect_name_kept": "Graph viewing window" },
+    { "tap": "Stop tracing" },
+    { "drag": "Graph viewing window" },
+    { "expect_name_changed": "Graph viewing window" }
+  ]
+}

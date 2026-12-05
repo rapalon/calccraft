@@ -27,6 +27,7 @@ included**: the host test can't see that scenario's crash, and Google Play rejec
 | `scientific-precedence` | 12 + 7 × 3 = 33 in the Scientific mode, and its expression line |
 | `token-edit` | the expression line's parts as nodes: `Number 7` tapped at its centre (the caret goes after the 7), ⌫ and 9 give 39, `Operator +` changed into − gives −15 |
 | `graphing-three-equations` | x^2, sin(x) and 2x+1 typed on the Graphing keypad (its Trigonometry menu too) and submitted; the graph's node says `displaying 3 equations` |
+| `graphing-trace-touch` | BUG-05: x^2 graphed and tracing on, one finger drawn across the graph moves the trace pointer and leaves the graph where it is (its name, which holds its window, stays); with tracing off the same drag pans it (its name changes) |
 | `length-converter` | a typed value in the Length converter |
 | `lifecycle` | the running app started again by its component (`am start -n`, as a test crawler does) keeps its activity, its process and the number typed: in 1.4.5 a second activity ended the app (`docs/play-rejection-1.4.5.md`). adb runner only: Marionet's `launch_app` can't start a running activity without clearing it, so an agent leaves this scenario out |
 | `mode-switching` | the navigation menu opens every kind of page, and the Standard mode still calculates after them |
@@ -55,6 +56,8 @@ Each step is an object with one key:
 | `{ "edition": "free" }` | the steps up to the next `edition` are only for that edition: `free` (the free Play app and its test builds) or `pro` (CalcCraft Pro, an application ID ending in `.pro`); `any` ends the part. The other edition's steps are left out, not failed |
 | `{ "tap_after_off": "Seven" }` | finds the node (a dump), waits until `settings get secure accessibility_enabled` reads 0 (the dump's client has gone) and 2 s more (`-SettleMs`), then taps it: the crash's trigger (adb runner only; the host test taps) |
 | `{ "drag_after_off": "Key vibration" }` | the same with a finger drawn from the node's center past its left end in 0.6 s: a slider to its minimum (adb runner only) |
+| `{ "drag": "Graph viewing window" }` | one finger drawn across the first node whose name starts so, through its middle from 30 % to 70 % of its width in 0.6 s (`input swipe`); remembers the node's name before the drag |
+| `{ "expect_name_kept": "Graph viewing window" }` | the node whose name starts so still has the name the last `drag` remembered (the graph didn't move: its name holds its window); `expect_name_changed`: it has another |
 | `{ "alive": true }` | the app runs in the process the last `launch` started and `dumpsys activity exit-info` has no record that wasn't there after that launch (a native or Java crash, an ANR, a self-exit), asked without a dump (adb runner only) |
 | `{ "platform": "android" }` | the steps up to the next `platform` need the phone (the Key vibration card, which the host's Settings leave out): the host test leaves them out, the device runners run them; `any` ends the part |
 
@@ -158,6 +161,9 @@ JSON or let it read them from the repository):
 >   (`wait_for_screen(until="stable")`) and look once more before you call it a failure.
 > - `scroll_to`: `find(text)` (it scrolls) until the element named exactly so is on screen.
 >   `expect_checked`: the element named so is checked (`get_screen` marks it).
+> - `drag`: take the element whose name starts so, note its full name, and `swipe` one finger
+>   across it, through its middle from 30 % to 70 % of its width, in 0.6 s.
+>   `expect_name_kept` / `expect_name_changed`: that element's name now is / isn't the one noted.
 > - `edition`: `<package>` ending in `.pro` is the `pro` edition, any other the `free` one.
 >   Leave out the steps after an `edition` step of the other edition, up to the next `edition`
 >   step (`any` ends it); they get no row.

@@ -7190,6 +7190,90 @@ mod tests {
         assert!(app.graphing.manual, "the view no longer fits itself");
     }
 
+    /// Fingers dragged over the graph from `from` (finger i starts `apart` px right of finger
+    /// i − 1) by `by`, as egui-winit reports them: touch events, and the first finger as the
+    /// pointer too. Eight steps, a frame each.
+    fn finger_drag(
+        ctx: &Context,
+        app: &mut CalculatorApp,
+        fingers: u64,
+        from: Pos2,
+        by: egui::Vec2,
+    ) {
+        let touch = |id: u64, pos, phase| Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(id),
+            phase,
+            pos: pos + vec2(60.0 * id as f32, 0.0),
+            force: None,
+        };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let all = |pos, phase| (0..fingers).map(move |id| touch(id, pos, phase));
+        let mut start = vec![Event::PointerMoved(from), button(from, true)];
+        start.extend(all(from, egui::TouchPhase::Start));
+        run(ctx, app, GRAPH_WINDOW, start);
+        for i in 1..=8 {
+            let to = from + by * (i as f32 / 8.0);
+            let mut step = vec![Event::PointerMoved(to)];
+            step.extend(all(to, egui::TouchPhase::Move));
+            run(ctx, app, GRAPH_WINDOW, step);
+        }
+        let mut end = vec![button(from + by, false)];
+        end.extend(all(from + by, egui::TouchPhase::End));
+        end.push(Event::PointerGone);
+        run(ctx, app, GRAPH_WINDOW, end);
+        run(ctx, app, GRAPH_WINDOW, vec![]);
+    }
+
+    #[test]
+    fn one_finger_moves_the_trace_pointer_while_tracing() {
+        // BUG-05: y = x² with tracing on. A touch screen has no hover, so one finger dragged
+        // across the graph takes the trace pointer along, and the graph stays.
+        let ctx = Context::default();
+        let mut app = graph_options_over(&ctx, &["y=x^2"]);
+        app.graphing.popup = None;
+        app.graphing.tracing = true;
+        run(&ctx, &mut app, GRAPH_WINDOW, vec![]);
+        let graph = ctx.read_response(Id::new("graph")).unwrap().rect;
+        let view = app.graphing.view;
+        let from = graph.center() - vec2(100.0, 0.0);
+        let by = vec2(160.0, 40.0);
+        finger_drag(&ctx, &mut app, 1, from, by);
+        assert_eq!(app.graphing.view, view, "one finger panned while tracing");
+        let at = app.graphing.trace_at.expect("tracing");
+        let expected = (from + by - graph.min).to_pos2();
+        assert!(
+            (at - expected).length() < 0.5,
+            "trace pointer at {at:?}, not {expected:?}"
+        );
+
+        // Two fingers still pan while tracing.
+        finger_drag(&ctx, &mut app, 2, from, vec2(80.0, 0.0));
+        assert!(
+            app.graphing.view.x_min < view.x_min,
+            "two fingers didn't pan"
+        );
+
+        // A mouse still drags the graph while tracing, as on Windows.
+        let view = app.graphing.view;
+        drag(&ctx, &mut app, GRAPH_WINDOW, from, vec2(80.0, 0.0));
+        assert!(app.graphing.view.x_min < view.x_min, "the mouse didn't pan");
+
+        // With tracing off, one finger pans again.
+        app.graphing.tracing = false;
+        let view = app.graphing.view;
+        finger_drag(&ctx, &mut app, 1, from, vec2(80.0, 0.0));
+        assert!(
+            app.graphing.view.x_min < view.x_min,
+            "one finger didn't pan"
+        );
+    }
+
     #[test]
     fn lists_under_popups_ignore_the_wheel() {
         // A history item's menu over the docked history, 20 entries long.
