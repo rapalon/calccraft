@@ -1948,6 +1948,7 @@ mod tests {
         match mode {
             Mode::Standard => pool.extend([
                 Command::Percent,
+                Command::SimplePercent,
                 Command::Function(Func::Square),
                 Command::Function(Func::SquareRoot),
                 Command::Function(Func::Reciprocal),

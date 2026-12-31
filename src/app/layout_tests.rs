@@ -180,7 +180,12 @@ fn keys_fit_every_screen() {
 fn expression_sizes_fit_every_screen() {
     use super::expression_size::{ExpressionSize, TOUCH_HEIGHT};
     for screen in &SCREENS {
-        for mode in [Mode::Standard, Mode::Scientific, Mode::Programmer] {
+        for mode in [
+            Mode::Simple,
+            Mode::Standard,
+            Mode::Scientific,
+            Mode::Programmer,
+        ] {
             for size in ExpressionSize::ALL {
                 let ctx = Context::default();
                 let mut app = settled(&ctx, mode, screen);

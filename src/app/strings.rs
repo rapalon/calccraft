@@ -79,8 +79,8 @@ const UNSUPPORTED: &[&str] = &[
     "ar-SA", "fa-IR", "he-IL", "hi-IN", "kn-IN", "km-KH", "lo-LA", "ml-IN", "ta-IN", "te-IN",
 ];
 
-/// CalcCraft's own strings, which the Windows Calculator doesn't have (the Language and
-/// Regional format settings), in `[language]` sections. Translated for CalcCraft.
+/// CalcCraft's own strings, which the Windows Calculator doesn't have (the Simple mode, the
+/// Language and Regional format settings), in `[language]` sections. Translated for CalcCraft.
 const OWN: &str = include_str!("../../locales/calccraft.txt");
 
 const ENGLISH: &str = "en-US";
@@ -525,6 +525,7 @@ mod tests {
             "CalcCraft.ThemePaper",
             "CalcCraft.ProThemeLocked",
             "CalcCraft.GetPro",
+            "CalcCraft.SimpleMode",
         ];
         for language in languages() {
             let table = parse(own(language));

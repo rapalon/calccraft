@@ -370,6 +370,10 @@ pub enum Command {
     Operator(Op),
     Function(Func),
     Percent,
+    /// The Simple mode's `%`: with nothing pending it divides by 100 (`50 %` is 0.5), where
+    /// Windows' `%` takes the percentage of 0. A command of its own, so an edited or recalled
+    /// calculation replays it in any mode.
+    SimplePercent,
     Equals,
     ClearEntry,
     Clear,
@@ -478,7 +482,7 @@ impl Key {
             Command::Operator(op) => Key::Operator(op),
             Command::Function(Func::Negate) => Key::Sign,
             Command::Function(Func::Degrees) => Key::Degrees,
-            Command::Function(_) | Command::Percent => Key::Unary,
+            Command::Function(_) | Command::Percent | Command::SimplePercent => Key::Unary,
             Command::Equals => Key::Equals,
             Command::ClearEntry => Key::ClearEntry,
             Command::Clear => Key::Clear,
@@ -1176,6 +1180,7 @@ impl Calculator {
                 Command::Digit(digit) => return u32::from(digit) < mode.radix.base(),
                 Command::Decimal
                 | Command::Percent
+                | Command::SimplePercent
                 | Command::Pi
                 | Command::Euler
                 | Command::Random
@@ -1313,7 +1318,8 @@ impl Calculator {
             Command::Operator(op) => self.binary(op),
             Command::Function(Func::Negate) => self.negate(),
             Command::Function(func) => self.unary(func),
-            Command::Percent => self.percent(),
+            Command::Percent => self.percent(false),
+            Command::SimplePercent => self.percent(true),
             Command::Equals => self.equals(),
             Command::Clear => self.clear(),
             Command::ClearEntry => self.clear_entry(),
@@ -1370,6 +1376,7 @@ impl Calculator {
             command,
             Command::Operator(_)
                 | Command::Percent
+                | Command::SimplePercent
                 | Command::Equals
                 | Command::OpenParen
                 | Command::CloseParen
@@ -1611,13 +1618,17 @@ impl Calculator {
     /// `%` as in Windows: after `×` or `÷` the value divided by 100, otherwise a
     /// percentage of the left operand (0 when there is none). The expression
     /// line shows the result, not a `%` sign.
-    fn percent(&mut self) {
+    ///
+    /// `simple` is the Simple mode's `%` (`Command::SimplePercent`).
+    fn percent(&mut self, simple: bool) {
         if matches!(self.last_key, Key::Operator(_)) {
             self.current = self.last.clone();
             self.current_source = None;
         }
         let hundred = Number::from_integer(100.into());
-        let result = if matches!(self.op, Some(Op::Multiply | Op::Divide)) {
+        // After `=` the operation is kept only to repeat it, so nothing is pending.
+        let alone = simple && (self.op.is_none() || !self.no_prev_equ);
+        let result = if alone || matches!(self.op, Some(Op::Multiply | Op::Divide)) {
             &self.current / hundred
         } else {
             &self.current * (&self.last / hundred)
@@ -2804,6 +2815,30 @@ mod tests {
         assert_eq!(run("50*10%=").0, "5");
         assert_eq!(run("50/10%=").0, "500");
         assert_eq!(run("10%"), ("0".into(), "0".into()));
+    }
+
+    #[test]
+    fn simple_percent_alone_divides_by_100() {
+        let simple = |keys: &str| {
+            let mut calc = Calculator::default();
+            for key in keys.split_inclusive('%') {
+                press(&mut calc, key.trim_end_matches('%'));
+                if key.ends_with('%') {
+                    calc.execute(Command::SimplePercent);
+                }
+            }
+            calc.display()
+        };
+        assert_eq!(simple("50%"), "0.5");
+        assert_eq!(simple("50%%"), "0.005");
+        // After `=`, of the result or of a new number.
+        assert_eq!(simple("20+30=%"), "0.5");
+        assert_eq!(simple("20+30=8%"), "0.08");
+        // With an operation pending it's Windows' `%`.
+        assert_eq!(simple("50+10%="), "55");
+        assert_eq!(simple("20+30=+10%="), "55");
+        assert_eq!(simple("50*10%="), "5");
+        assert_eq!(simple("50+%"), "25");
     }
 
     #[test]

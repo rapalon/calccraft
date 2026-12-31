@@ -46,8 +46,8 @@ own `NOT_STARTED` entry.
 | **Phase 5: Date Calculation** | 4 | 4 | 0 | 0 | 0 |
 | **Phase 6: Unit Conversion (13 categories)** | 14 | 13 | 0 | 0 | 1 |
 | **Phase 7: Graphing Calculator** | 6 | 6 | 0 | 0 | 0 |
-| **Phase 8: Application Shell, UX & Accessibility** | 13 | 12 | 0 | 1 | 0 |
-| **TOTAL** | **69** | **67** | **0** | **1** | **1** |
+| **Phase 8: Application Shell, UX & Accessibility** | 15 | 14 | 0 | 1 | 0 |
+| **TOTAL** | **71** | **69** | **0** | **1** | **1** |
 
 *Last updated: 2026-12-02 (CalcCraft 1.4.7: the Android accessibility crash fix behind Play's rejections of 1.4.5 and 1.4.6)*
 
@@ -1531,6 +1531,21 @@ code, unit tests); UI in `src/app/graphing_view.rs`, `src/app/graph_canvas.rs` a
   - About links the Terms of Service in every build (1.4.5).
 - **Differences:** Windows Calculator has no colour themes.
 
+#### `FEAT-SHELL-015` Simple Mode
+- **Status:** `[x] COMPLETED`
+- **Priority:** `P2`
+- **Depends On:** `FEAT-SHELL-001`
+- **Windows ref:** none, the mode is CalcCraft's own
+- **Rust:** `src/app.rs` (`Mode::Simple`, `SIMPLE_KEYS`, `draw_keypad`, `press`, `paint_simple_icon`),
+  `src/engine.rs` (`Command::SimplePercent`), `locales/calccraft.txt` (`CalcCraft.SimpleMode`)
+- **Description:** The first mode in the menu (`Alt+0`): the display over five rows of large keys,
+  `⌫ C % ÷`, the digits with `× − +`, and `± 0 . =`, with the history.
+- **Acceptance Criteria:**
+  - It shares the Standard mode's engine: switching between the two keeps the number, the history
+    and the memory. The keyboard does only what the keys do, and `Delete` (`CE`).
+  - `%` with nothing pending divides by 100 (`50 %` is 0.5); otherwise it's Windows' `%`.
+  - There's no memory row and no keep on top; the docked panel has only the History tab.
+
 ---
 
 ## 5. Agent Quick-Check Commands
@@ -1585,3 +1600,4 @@ Windows source in `../win-calculator`.
 | 2026-11-24 | Claude Code | Android app | CalcCraft 1.4.6 (versionCode 10406), after Google Play rejected 1.4.5 (Broken Functionality, `docs/play-rejection-1.4.5.md`): one activity per process on Android. `configChanges` names every declarable change (Bold text no longer restarts the activity), `launchMode="singleTask"` sends a second launch to the running activity, and `onDestroy` ends the process instead of freezing it (winit allows one event loop per process); pinned by `tests/android_manifest.rs` and the device runner's `lifecycle` scenario. Release notes in `docs/store/pro-listing.md` |
 | 2026-12-02 | Claude Code | Android app | After Google Play rejected 1.4.5 and 1.4.6 for a native crash (`docs/play-rejection-1.4.6.md`): the accessibility bridge can no longer end the app. `vendor/accesskit_android` (0.7.5, patched) sends no events while accessibility is off, runs every JNI entry point inside `catch_unwind`, and treats stale ids and poisoned locks as no-ops; the winit adapter is created inside `catch_unwind`; `android_main` ends with `_exit`. The device scenario `accessibility-off` repeats the crash recipe 20 times and is required before every Play upload |
 | 2026-12-02 | Claude Code | Android app | CalcCraft 1.4.7 (versionCode 10407), the first Play release since 1.4.4: the accessibility crash fix above, 1.4.6's lifecycle fix and 1.4.5's changes. Release notes in `docs/store/pro-listing.md` |
+| 2026-12-31 | Claude Code | `FEAT-SHELL-015` | Added the Simple mode, CalcCraft's own: the Standard engine with only the everyday keys, `Alt+0`, its name in every language, and `%` alone dividing by 100 |

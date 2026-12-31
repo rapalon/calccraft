@@ -90,7 +90,7 @@ pub struct MomentContext {
     pub calculation_at_ms: Option<u64>,
     /// The app is visible and focused (not minimized, not in the background).
     pub app_focused: bool,
-    /// Standard, Scientific or Programmer mode, with nothing open over the calculator.
+    /// Simple, Standard, Scientific or Programmer mode, with nothing open over the calculator.
     pub calculator_idle: bool,
     /// An automatic popup was already shown in this session.
     pub popup_shown_this_session: bool,
