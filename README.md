@@ -95,6 +95,15 @@ defaults to en-US formats (with language and regional format settings available 
 
 ## What it can do
 
+### Simple mode
+
+Open the ☰ menu, or press `Alt+0`. This one is CalcCraft's own; Windows doesn't have it.
+
+- Only the everyday keys, and bigger: digits, decimal point, `+/−`, `+ − × ÷`, `=`, `%`, `C` and
+  `⌫`, with the history.
+- It calculates like the Standard mode and shares its number and history, so you can switch
+  between the two in the middle of a calculation. Only `%` on its own differs: `50 %` is `0.5`.
+
 ### Standard mode
 
 - **Keypad:** digits, decimal point, `+/−`, `+ − × ÷`, `=`, `%`, `CE`, `C`, `⌫`, `1/x`, `x²`, `√x`.
@@ -241,7 +250,7 @@ Time, Power, Data, Pressure and Angle.
 | `Ctrl+H` | Show or hide history (in narrow windows) |
 | `Ctrl+Shift+D` | Clear history |
 | `Ctrl+C` / `Ctrl+V` | Copy the result / paste a number or an expression |
-| `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4` / `Alt+5` or `Ctrl+E` | Standard / Scientific / Graphing / Programmer / Date calculation mode |
+| `Alt+0` / `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4` / `Alt+5` or `Ctrl+E` | Simple / Standard / Scientific / Graphing / Programmer / Date calculation mode |
 | `Tab` / `Shift+Tab`, arrow keys | Move the keyboard focus |
 | `Space` or `Enter` | Press the focused control (`Enter` is `=` on the keypad) |
 

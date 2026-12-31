@@ -10,6 +10,7 @@ and **Date calculation** modes and its unit **converters** (all but Currency), w
 with eframe/egui.
 **The real Windows Calculator is the specification.** Visual style and behavior should match it,
 and the user-facing changes that are welcome are the ones that bring the app closer to the original.
+The **Simple** mode is CalcCraft's own addition: Windows has no such mode to compare it with.
 
 ## Commands
 
@@ -357,7 +358,8 @@ nothing changes until the display or the line is touched. The spec and every cho
   stay as they are, and with `Shift` only the Programmer mode's letters are converted (Windows has `Shift` chords for `A`–`F`, not for `R` and `Q`). The date mode and the converters have their own
   `handle_date_keyboard` and `handle_converter_keyboard`, so calculator keys do nothing there, and
   the Graphing mode `handle_graphing_keyboard` (its text boxes take the typing).
-  `handle_mode_keys` (`Alt+1` … `Alt+5`, `Ctrl+E`, from Windows' `NavCategory`) runs first in
+  `handle_mode_keys` (`Alt+1` … `Alt+5`, `Ctrl+E`, from Windows' `NavCategory`, and `Alt+0` for
+  the Simple mode) runs first in
   every mode, and takes the text of every `Alt` chord (Windows types nothing for them; on a Mac
   only the mode keys' text, since Option types characters there, like `@` on German keyboards).
   With the
@@ -422,7 +424,7 @@ nothing changes until the display or the line is touched. The spec and every cho
   the date mode's popups, and uses their `popup_*` colors and `popup_frame`. A history item's
   menu also closes if the history changes under it (`history_key`): its index would then name
   another entry.
-- `Mode` (`Standard`, `Scientific`, `Graphing`, `Programmer`, `DateCalculation`,
+- `Mode` (`Simple`, `Standard`, `Scientific`, `Graphing`, `Programmer`, `DateCalculation`,
   `Converter(Category)`) is picked in the ☰ menu (`draw_navigation`), which lists
   `Mode::CALCULATORS` and `Category::ALL` under two headings and scrolls when the window is
   short. `App::ui` hands the Graphing mode, the date mode and the converters over to
@@ -431,6 +433,12 @@ nothing changes until the display or the line is touched. The spec and every cho
   Like Windows, the app opens in the mode it was closed in: `save` stores it under Windows' key
   `Mode` as Windows' id (`Mode::serialization_id`, `NavCategory`'s `SerializationId`), and `new`
   switches to it with `set_mode`. Settings is a page, not a mode: the mode under it is saved.
+- The Simple mode is the Standard mode with fewer keys (`SIMPLE_KEYS`, drawn by `draw_keypad`): no
+  memory row, no Memory tab in the docked panel, no keep on top, and `press` ignores the keyboard
+  commands it has no key for (but `Delete`, `CE`). It uses the Standard engine (`calc`,
+  `Mode::uses_standard_engine`), so switching between the two keeps the number, the history and
+  the memory. Only `%` with nothing pending differs: `50 %` is 0.5, where Windows' Standard
+  mode gives 0. It is a command of its own (`Command::SimplePercent`), so the tape replays it. Its saved id, 100, is far from Windows' ids.
 - The Standard, Scientific and Programmer modes each have their engine (`calc`,
   `scientific.calc`, `programmer.calc`). `engine()` / `engine_mut()` return the one of
   `last_calculator`, and the shared code (display, keyboard, memory row and list, history)

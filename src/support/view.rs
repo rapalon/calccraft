@@ -267,8 +267,8 @@ impl SupportState {
     }
 
     /// At the start of every frame: watches the input, closes the popup on Esc, follows the
-    /// menu, and opens the popup at a calm moment. `calculator_mode` is Standard, Scientific
-    /// or Programmer on screen; `covered` means something is open over it (a menu, flyout or
+    /// menu, and opens the popup at a calm moment. `calculator_mode` is Simple, Standard,
+    /// Scientific or Programmer on screen; `covered` means something is open over it (a menu, flyout or
     /// page); `menu_open` is the navigation menu.
     pub fn begin_frame(
         &mut self,

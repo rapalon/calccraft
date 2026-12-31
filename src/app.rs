@@ -72,6 +72,33 @@ fn category_name(category: Category) -> &'static str {
     })
 }
 
+/// The Standard mode's keys, row by row.
+#[rustfmt::skip]
+const STANDARD_KEYS: [Command; 24] = {
+    use Command::*;
+    [
+        Percent, ClearEntry, Clear, Backspace,
+        Function(Func::Reciprocal), Function(Func::Square), Function(Func::SquareRoot), Operator(Op::Divide),
+        Digit(7), Digit(8), Digit(9), Operator(Op::Multiply),
+        Digit(4), Digit(5), Digit(6), Operator(Op::Subtract),
+        Digit(1), Digit(2), Digit(3), Operator(Op::Add),
+        Function(Func::Negate), Digit(0), Decimal, Equals,
+    ]
+};
+
+/// The Simple mode's keys, row by row.
+#[rustfmt::skip]
+const SIMPLE_KEYS: [Command; 20] = {
+    use Command::*;
+    [
+        Backspace, Clear, SimplePercent, Operator(Op::Divide),
+        Digit(7), Digit(8), Digit(9), Operator(Op::Multiply),
+        Digit(4), Digit(5), Digit(6), Operator(Op::Subtract),
+        Digit(1), Digit(2), Digit(3), Operator(Op::Add),
+        Function(Func::Negate), Digit(0), Decimal, Equals,
+    ]
+};
+
 const HEADER_HEIGHT: f32 = 48.0;
 const COMPACT_HEADER_HEIGHT: f32 = 40.0;
 const MEMORY_ROW_HEIGHT: f32 = 30.0;
@@ -91,9 +118,9 @@ const DOCK_WIDTH: f32 = 560.0;
 const DOCK_MAX_WIDTH: f32 = 320.0;
 /// A window lower than Windows' smallest one (`MIN_SIZE`) and at least `LANDSCAPE_RATIO` times
 /// as wide as high is a phone on its side (only the Android app gets one: the desktop and web
-/// windows are at least 500 high). The Standard, Scientific and Programmer modes then put their
-/// keys in a column of their own on the right, which keeps them some 50 px high, instead of
-/// under the display, where seven rows would be 30 px or less (`Landscape`).
+/// windows are at least 500 high). The Simple, Standard, Scientific and Programmer modes then
+/// put their keys in a column of their own on the right, which keeps them some 50 px high,
+/// instead of under the display, where seven rows would be 30 px or less (`Landscape`).
 const LANDSCAPE_HEIGHT: f32 = 500.0;
 const LANDSCAPE_RATIO: f32 = 1.4;
 /// The left column's share of the width in the landscape layout.
@@ -593,6 +620,8 @@ enum Panel {
 /// Calculator mode, picked in the navigation menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
+    /// CalcCraft's own: the Standard mode's engine with fewer keys.
+    Simple,
     Standard,
     Scientific,
     Graphing,
@@ -602,9 +631,10 @@ enum Mode {
 }
 
 impl Mode {
-    /// The modes of the menu's "Calculator" group, in Windows' order; the converters
-    /// follow.
-    const CALCULATORS: [Mode; 5] = [
+    /// The modes of the menu's "Calculator" group, in Windows' order after CalcCraft's own
+    /// Simple mode; the converters follow.
+    const CALCULATORS: [Mode; 6] = [
+        Mode::Simple,
         Mode::Standard,
         Mode::Scientific,
         Mode::Graphing,
@@ -614,6 +644,7 @@ impl Mode {
 
     fn title(self) -> &'static str {
         match self {
+            Mode::Simple => tr("CalcCraft.SimpleMode"),
             Mode::Standard => tr("StandardModeText"),
             Mode::Scientific => tr("ScientificModeText"),
             Mode::Graphing => tr("GraphingCalculatorModeText"),
@@ -625,9 +656,10 @@ impl Mode {
 
     /// The mode an `Alt` + digit shortcut opens. Windows' `NavCategory` gives the
     /// calculators `Alt+1` (Standard) to `Alt+5` (Date calculation) and the converters
-    /// none.
+    /// none. The Simple mode, which Windows doesn't have, takes the free `Alt+0`.
     fn for_alt_key(key: Key) -> Option<Mode> {
         match key {
+            Key::Num0 => Some(Mode::Simple),
             Key::Num1 => Some(Mode::Standard),
             Key::Num2 => Some(Mode::Scientific),
             Key::Num3 => Some(Mode::Graphing),
@@ -640,19 +672,30 @@ impl Mode {
     /// The modes with a keypad engine. Windows' calculator view model switches its
     /// engine between them, and they share the memory.
     fn is_calculator(self) -> bool {
-        matches!(self, Mode::Standard | Mode::Scientific | Mode::Programmer)
+        matches!(
+            self,
+            Mode::Simple | Mode::Standard | Mode::Scientific | Mode::Programmer
+        )
+    }
+
+    /// The modes on the Standard engine (`CalculatorApp::calc`): the Simple mode is the
+    /// Standard mode with fewer keys, so the two share the number and the history.
+    fn uses_standard_engine(self) -> bool {
+        matches!(self, Mode::Simple | Mode::Standard)
     }
 
     /// The modes with a history (Windows gives the Programmer engine none).
     fn has_history(self) -> bool {
-        matches!(self, Mode::Standard | Mode::Scientific)
+        matches!(self, Mode::Simple | Mode::Standard | Mode::Scientific)
     }
 
     /// Windows' id of the mode, `NavCategory`'s `SerializationId`: Windows saves it as its
     /// `Mode` setting to open in that mode next time. The ids never change; 16 is the
-    /// Currency converter, which CalcCraft doesn't have.
+    /// Currency converter, which CalcCraft doesn't have. The Simple mode's is far from
+    /// Windows' ids, which may grow.
     fn serialization_id(self) -> i32 {
         match self {
+            Mode::Simple => 100,
             Mode::Standard => 0,
             Mode::Scientific => 1,
             Mode::Programmer => 2,
@@ -952,7 +995,7 @@ fn app_rect(ui: &Ui) -> Rect {
     ui.ctx().content_rect().intersect(ui.max_rect())
 }
 
-/// The landscape layout of the Standard, Scientific and Programmer modes on a phone on its
+/// The landscape layout of the Simple, Standard, Scientific and Programmer modes on a phone on its
 /// side (see `LANDSCAPE_HEIGHT`): the header, the display and the mode's controls (memory
 /// row, unit and F-E, radix list, menus) in a left column, with the history and memory list
 /// under them where there is room, and the keys alone in the right column. Windows has no
@@ -1058,13 +1101,13 @@ fn keep_on_top_commands(on: bool, size: egui::Vec2) -> Vec<ViewportCommand> {
 
 pub struct CalculatorApp {
     mode: Mode,
-    /// The Standard mode's engine; the Scientific and Programmer modes have their own in
-    /// `scientific` and `programmer`.
+    /// The Standard and Simple modes' engine; the Scientific and Programmer modes have their
+    /// own in `scientific` and `programmer`.
     calc: Calculator,
     scientific: scientific_view::ScientificState,
     programmer: programmer_view::ProgrammerState,
-    /// The calculator mode with a keypad (Standard, Scientific or Programmer) used last,
-    /// which has the memory.
+    /// The calculator mode with a keypad (Simple, Standard, Scientific or Programmer) used
+    /// last, whose engine has the memory.
     last_calculator: Mode,
     date: date_view::DateState,
     converter: converter_view::ConverterState,
@@ -1299,6 +1342,7 @@ impl CalculatorApp {
         }
         let (_, keys) = Landscape::columns(full)?;
         let controls = match self.mode {
+            Mode::Simple => 0.0,
             Mode::Standard => MEMORY_ROW_HEIGHT,
             Mode::Scientific => {
                 scientific_view::LANDSCAPE_ROWS + scientific_view::Sizes::for_keypad(keys).menu[0]
@@ -1395,7 +1439,11 @@ impl CalculatorApp {
     }
 
     fn set_mode(&mut self, mode: Mode) {
-        if mode.is_calculator() && mode != self.last_calculator {
+        let same_engine = mode == self.last_calculator
+            || (mode.uses_standard_engine() && self.last_calculator.uses_standard_engine());
+        if mode.is_calculator() && same_engine {
+            self.last_calculator = mode;
+        } else if mode.is_calculator() {
             // Windows switches the engine: the memory goes along, and the engine starts
             // over (`SetStandardMode`, `SetScientificMode`, `SetProgrammerMode`). Leaving
             // the Programmer mode turns its bit toggling keypad off. Date calculation and
@@ -1427,7 +1475,7 @@ impl CalculatorApp {
 
     // -------------------------------------------------------------- keyboard
 
-    /// The mode shortcuts: `Alt+1` … `Alt+5` (see `Mode::for_alt_key`) and `Ctrl+E`
+    /// The mode shortcuts: `Alt+0` … `Alt+5` (see `Mode::for_alt_key`) and `Ctrl+E`
     /// for Date calculation. As in Windows' `KeyboardShortcutManager`, they do nothing
     /// in keep-on-top mode or with `AltGr`, which arrives as `Ctrl+Alt`. The keys are
     /// consumed, so the mode that opens doesn't also type the digit.
@@ -1633,6 +1681,18 @@ impl CalculatorApp {
     }
 
     fn press(&mut self, command: Command, now: f64) {
+        let command = match command {
+            Command::Percent if self.mode == Mode::Simple => Command::SimplePercent,
+            _ => command,
+        };
+        // The Simple mode's keyboard does only what its keys do (and `Delete`, `CE`), not
+        // `Q` for x² or `Ctrl+M` for a memory the mode doesn't show.
+        if self.mode == Mode::Simple
+            && command != Command::ClearEntry
+            && !SIMPLE_KEYS.contains(&command)
+        {
+            return;
+        }
         self.engine_mut().execute(command);
         self.key_flash = Some((command, now));
         #[cfg(feature = "support-prompt")]
@@ -1838,8 +1898,8 @@ impl CalculatorApp {
             FontId::new(20.0, semibold()),
             p.text,
         );
-        // Keep on top exists only in the Standard mode, the history in the Standard and
-        // Scientific modes, and its button only while the history isn't docked. A browser
+        // Keep on top exists only in the Standard mode, the history in the Simple, Standard
+        // and Scientific modes, and its button only while the history isn't docked. A browser
         // tab can't stay on top or change its size, so the web version has no keep on top, and
         // neither has the Android app, which fills the screen.
         if self.mode == Mode::Standard && !cfg!(any(target_arch = "wasm32", target_os = "android"))
@@ -2459,29 +2519,27 @@ impl CalculatorApp {
             Command::Operator(Op::Add) => icon_label(ICON_PLUS, icon_size).into(),
             Command::Equals => icon_label(ICON_EQUALS, icon_size).into(),
             Command::Backspace => icon_label(ICON_BACKSPACE, icon_size).into(),
-            Command::Percent => text("%", text_size, regular).into(),
+            Command::Percent | Command::SimplePercent => text("%", text_size, regular).into(),
             Command::ClearEntry => text("CE", text_size, regular).into(),
             Command::Clear => text("C", text_size, regular).into(),
             _ => LayoutJob::default().into(),
         }
     }
 
+    /// The Standard or the Simple mode's keys, in four columns.
     fn draw_keypad(&mut self, ui: &Ui, rect: Rect, now: f64) {
         use Command::*;
-        #[rustfmt::skip]
-        const KEYS: [Command; 24] = [
-            Percent, ClearEntry, Clear, Backspace,
-            Function(Func::Reciprocal), Function(Func::Square), Function(Func::SquareRoot), Operator(Op::Divide),
-            Digit(7), Digit(8), Digit(9), Operator(Op::Multiply),
-            Digit(4), Digit(5), Digit(6), Operator(Op::Subtract),
-            Digit(1), Digit(2), Digit(3), Operator(Op::Add),
-            Function(Func::Negate), Digit(0), Decimal, Equals,
-        ];
         let group = access::group(ui, Id::new("keypad"), rect, tr("fullKeypad.AutomationName"));
         let ui = &group;
+        let keys: &[Command] = if self.mode == Mode::Simple {
+            &SIMPLE_KEYS
+        } else {
+            &STANDARD_KEYS
+        };
+        let rows = (keys.len() / 4) as f32;
         let width = (rect.width() - 3.0 * GAP) / 4.0;
-        let height = (rect.height() - 5.0 * GAP) / 6.0;
-        for (i, command) in KEYS.into_iter().enumerate() {
+        let height = (rect.height() - (rows - 1.0) * GAP) / rows;
+        for (i, &command) in keys.iter().enumerate() {
             let (row, col) = ((i / 4) as f32, (i % 4) as f32);
             let cell = Rect::from_min_size(
                 rect.min + vec2(col * (width + GAP), row * (height + GAP)),
@@ -2548,16 +2606,14 @@ impl CalculatorApp {
         // Not under a phone's status bar, where a tap would pull the bar down.
         let top = (rect.top() - 3.0).max(ui.ctx().content_rect().top());
         let mut left = rect.left();
-        // The Programmer mode has no history: the panel is the memory list alone.
-        let programmer = self.mode == Mode::Programmer;
-        let mut tabs = vec![(Panel::Memory, tr("MemoryLabel.Text"))];
-        if !programmer {
-            tabs.insert(0, (Panel::History, tr("HistoryLabel.Text")));
-        }
-        let shown = if programmer {
-            Panel::Memory
-        } else {
-            self.dock_tab
+        // The Programmer mode has no history: the panel is the memory list alone. The Simple
+        // mode has no memory keys, and only the history.
+        let history = (Panel::History, tr("HistoryLabel.Text"));
+        let memory = (Panel::Memory, tr("MemoryLabel.Text"));
+        let (tabs, shown) = match self.mode {
+            Mode::Programmer => (vec![memory], Panel::Memory),
+            Mode::Simple => (vec![history], Panel::History),
+            _ => (vec![history, memory], self.dock_tab),
         };
         for (i, (panel, label)) in tabs.into_iter().enumerate() {
             let galley = painter.layout_no_wrap(
@@ -3101,8 +3157,9 @@ impl CalculatorApp {
                         let icon = match mode {
                             Mode::Standard => icon_label(ICON_CALCULATOR, 16.0),
                             Mode::Scientific => icon_label(ICON_SCIENTIFIC, 16.0),
-                            // Drawn below: Windows' comes from the Calculator's own font.
-                            Mode::Graphing => LayoutJob::default(),
+                            // Drawn below: Windows' Graphing icon comes from the
+                            // Calculator's own font, and it has no Simple mode.
+                            Mode::Simple | Mode::Graphing => LayoutJob::default(),
                             Mode::Programmer => icon_label(ICON_CODE, 16.0),
                             Mode::DateCalculation => icon_label(ICON_CALENDAR, 16.0),
                             Mode::Converter(category) => icon_label(category_icon(category), 16.0),
@@ -3118,9 +3175,13 @@ impl CalculatorApp {
                         if self.nav_item(ui, item, id, icon, mode.title(), &name, selected, focus) {
                             chosen = Some(mode);
                         }
-                        if mode == Mode::Graphing {
-                            let center = pos2(item.left() + 24.0, item.center().y);
-                            graphing_view::paint_graph_icon(ui.painter(), center, 16.0, p.text);
+                        let center = pos2(item.left() + 24.0, item.center().y);
+                        match mode {
+                            Mode::Simple => paint_simple_icon(ui.painter(), center, p.text),
+                            Mode::Graphing => {
+                                graphing_view::paint_graph_icon(ui.painter(), center, 16.0, p.text);
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -4466,7 +4527,9 @@ impl CalculatorApp {
             Mode::DateCalculation => self.handle_date_keyboard(&ctx),
             Mode::Converter(_) => self.handle_converter_keyboard(&ctx),
             Mode::Graphing => self.handle_graphing_keyboard(&ctx),
-            Mode::Standard | Mode::Scientific | Mode::Programmer => self.handle_keyboard(&ctx),
+            Mode::Simple | Mode::Standard | Mode::Scientific | Mode::Programmer => {
+                self.handle_keyboard(&ctx);
+            }
         }
         let now = ctx.input(|i| i.time);
 
@@ -4579,10 +4642,19 @@ impl CalculatorApp {
         } else {
             HEADER_HEIGHT
         };
-        let memory_height = if self.compact { 0.0 } else { MEMORY_ROW_HEIGHT };
+        // Keep on top and the Simple mode have no memory row. The Simple mode's display and
+        // five rows of keys share its room.
+        let simple = self.mode == Mode::Simple;
+        let has_memory_row = !self.compact && !simple;
+        let memory_height = if has_memory_row {
+            MEMORY_ROW_HEIGHT
+        } else {
+            0.0
+        };
         let header = Rect::from_min_size(main.min, vec2(main.width(), header_height));
         let below = main.with_min_y(header.bottom());
-        let display_height = ((below.height() - memory_height) * 0.24).clamp(70.0, 220.0);
+        let display_share = if simple { 0.27 } else { 0.24 };
+        let display_height = ((below.height() - memory_height) * display_share).clamp(70.0, 220.0);
         let display = Rect::from_min_size(below.min, vec2(main.width(), display_height));
         let memory_row =
             Rect::from_min_size(display.left_bottom(), vec2(main.width(), memory_height));
@@ -4605,7 +4677,7 @@ impl CalculatorApp {
                 // NumpadPanel.ActualHeight`): the memory row stays in view too, its buttons
                 // disabled (`EnableControls(false)`), and a click anywhere above the list
                 // closes it (`OnHistoryFlyOutTapped`).
-                if !self.compact {
+                if has_memory_row {
                     access::draw_covered(ui, || self.draw_memory_row(ui, memory_row, now, false));
                 }
                 let above = main.with_max_y(memory_row.bottom());
@@ -4626,7 +4698,7 @@ impl CalculatorApp {
                 if dock.is_none() {
                     self.context_menu = None;
                 }
-                if !self.compact {
+                if has_memory_row {
                     self.draw_memory_row(ui, memory_row, now, true);
                 }
                 self.draw_keypad(ui, keypad, now);
@@ -4642,7 +4714,7 @@ impl CalculatorApp {
         }
     }
 
-    /// Draws the Standard, Scientific or Programmer mode in its landscape layout. A history or
+    /// Draws a calculator mode in its landscape layout. A history or
     /// memory flyout covers the keys' column, as tall as the keys, like in the other layouts;
     /// the left column stays in view, out of reach, and a click on it closes the flyout.
     fn draw_landscape(&mut self, ui: &mut Ui, landscape: Landscape, now: f64) {
@@ -4664,6 +4736,8 @@ impl CalculatorApp {
         }
         self.draw_display(ui, landscape.display);
         match self.mode {
+            // No memory row.
+            Mode::Simple => {}
             Mode::Scientific => {
                 self.draw_scientific_controls(ui, landscape.controls, landscape.keys, covered, now)
             }
@@ -4761,6 +4835,28 @@ fn text(text: &str, size: f32, family: FontFamily) -> LayoutJob {
         FontId::new(size, family),
         Color32::PLACEHOLDER,
     )
+}
+
+/// The Simple mode's menu icon, 16 px: the signs `+ − × =` in a square.
+fn paint_simple_icon(painter: &Painter, center: Pos2, color: Color32) {
+    const OFFSET: f32 = 4.5;
+    const ARM: f32 = 2.75;
+    let stroke = Stroke::new(1.2, color);
+    let line = |x: f32, y: f32, from: egui::Vec2, to: egui::Vec2| {
+        let sign = center + vec2(x * OFFSET, y * OFFSET);
+        painter.line_segment([sign + from, sign + to], stroke);
+    };
+    let (across, down) = (vec2(ARM, 0.0), vec2(0.0, ARM));
+    line(-1.0, -1.0, -across, across);
+    line(-1.0, -1.0, -down, down);
+    line(1.0, -1.0, -across, across);
+    // The diagonals are as long as the other signs' arms.
+    let (rising, falling) = (vec2(ARM, -ARM) * 0.8, vec2(ARM, ARM) * 0.8);
+    line(-1.0, 1.0, -rising, rising);
+    line(-1.0, 1.0, -falling, falling);
+    let gap = vec2(0.0, 1.5);
+    line(1.0, 1.0, -across - gap, across - gap);
+    line(1.0, 1.0, -across + gap, across + gap);
 }
 
 /// The `±` key's label, "⁺∕₋": a small plus at the top, a minus at the bottom.
@@ -5333,7 +5429,7 @@ fn command_name(command: Command) -> &'static str {
         Command::OpenParen => "openParenthesisButton.AutomationName",
         Command::CloseParen => "closeParenthesisButton.AutomationName",
         Command::Equals => "equalButton.AutomationName",
-        Command::Percent => "percentButton.AutomationName",
+        Command::Percent | Command::SimplePercent => "percentButton.AutomationName",
         Command::ClearEntry => "clearEntryButton.AutomationName",
         Command::Clear => "clearButton.AutomationName",
         Command::Backspace => "backSpaceButton.AutomationName",
@@ -5848,6 +5944,11 @@ mod tests {
         let mut events = vec![key(Key::Num1, Modifiers::ALT)];
         assert_eq!(take_mode_shortcut(&mut events), Some(Mode::Standard));
 
+        // CalcCraft's own.
+        let mut events = vec![key(Key::Num0, Modifiers::ALT), Event::Text("0".into())];
+        assert_eq!(take_mode_shortcut(&mut events), Some(Mode::Simple));
+        assert!(events.is_empty());
+
         let mut events = vec![key(Key::E, Modifiers::COMMAND)];
         assert_eq!(take_mode_shortcut(&mut events), Some(Mode::DateCalculation));
 
@@ -5966,6 +6067,87 @@ mod tests {
             target_tree: egui::accesskit::TreeId::ROOT,
             data: None,
         })
+    }
+
+    #[test]
+    fn simple_mode_shares_the_standard_engine() {
+        let ctx = Context::default();
+        let mut app = start_in(&ctx);
+        let type_text = |app: &mut CalculatorApp, text: &str| {
+            run(&ctx, app, MIN_SIZE, vec![Event::Text(text.into())]);
+        };
+        type_text(&mut app, "12+5=");
+        app.press(Command::MemoryStore, 0.0);
+        // The number, the history and the memory stay, both ways.
+        app.set_mode(Mode::Simple);
+        assert_eq!(app.engine().display(), "17");
+        type_text(&mut app, "*2=");
+        app.set_mode(Mode::Standard);
+        assert_eq!(app.engine().display(), "34");
+        assert_eq!(app.engine().history().len(), 2);
+        assert_eq!(app.engine().memory().len(), 1);
+        // `%` alone is Windows' in the Standard mode, whatever mode was open between.
+        app.press(Command::Clear, 0.0);
+        type_text(&mut app, "50%");
+        assert_eq!(app.engine().display(), "0");
+        app.set_mode(Mode::Scientific);
+        app.set_mode(Mode::Simple);
+        assert_eq!(app.engine().memory().len(), 1);
+        type_text(&mut app, "50%");
+        assert_eq!(app.engine().display(), "0.5");
+        // Editing a number works the calculation out again, with the same `%`, also after a
+        // switch to the Standard mode.
+        app.press(Command::Clear, 0.0);
+        type_text(&mut app, "50%+2=");
+        assert_eq!(app.engine().display(), "2.5");
+        app.set_mode(Mode::Standard);
+        let two = app.engine().expression_parts().1.pop().unwrap();
+        assert!(app.engine_mut().edit_part(&two, None));
+        type_text(&mut app, "0=");
+        assert_eq!(app.engine().display(), "20.5");
+    }
+
+    #[test]
+    fn simple_mode_has_only_its_keys() {
+        let ctx = Context::default();
+        let mut app = start_in(&ctx);
+        app.set_mode(Mode::Simple);
+        run(&ctx, &mut app, MIN_SIZE, vec![]);
+        assert!(ctx.read_response(Id::new("history")).is_some());
+        for id in [
+            Id::new("memory").with(0),
+            Id::new("memory-list"),
+            Id::new("keep-on-top"),
+            Id::new("key").with(SIMPLE_KEYS.len()),
+        ] {
+            assert!(ctx.read_response(id).is_none());
+        }
+        // 9 and `=` by their places in the grid, and C.
+        let press = |app: &mut CalculatorApp, i: usize| {
+            let id = Id::new("key").with(i);
+            let center = ctx.read_response(id).unwrap().rect.center();
+            click(&ctx, app, MIN_SIZE, center);
+        };
+        for i in [6, 15, 6, 19] {
+            press(&mut app, i);
+        }
+        assert_eq!(app.engine().display(), "18");
+        press(&mut app, 1);
+        assert_eq!(app.engine().display(), "0");
+        // The keyboard has no x², √x, 1/x or memory here; Delete is still CE.
+        let mut events = vec![Event::Text("4q@r".into())];
+        events.push(key(Key::M, Modifiers::COMMAND));
+        run(&ctx, &mut app, MIN_SIZE, events);
+        assert_eq!(app.engine().display(), "4");
+        assert!(app.engine().memory().is_empty());
+        let delete = vec![key(Key::Delete, Modifiers::NONE)];
+        run(&ctx, &mut app, MIN_SIZE, delete);
+        assert_eq!(app.engine().display(), "0");
+        // Docked, the history is the only tab, also when the memory's was the last one.
+        app.dock_tab = Panel::Memory;
+        run(&ctx, &mut app, vec2(DOCK_WIDTH, 600.0), vec![]);
+        assert!(ctx.read_response(Id::new("dock-tab").with(0)).is_some());
+        assert!(ctx.read_response(Id::new("dock-tab").with(1)).is_none());
     }
 
     #[test]
@@ -6302,6 +6484,8 @@ mod tests {
             (Mode::Converter(Category::Pressure), 14),
             (Mode::Converter(Category::Angle), 15),
             (Mode::Graphing, 17),
+            // CalcCraft's own.
+            (Mode::Simple, 100),
         ];
         for (mode, id) in ids {
             assert_eq!(mode.serialization_id(), id, "{mode:?}");
@@ -7684,7 +7868,12 @@ mod tests {
     #[test]
     fn support_popup_never_covers_the_display() {
         for size in [MIN_SIZE, vec2(480.0, 640.0), vec2(1200.0, 900.0)] {
-            for mode in [Mode::Standard, Mode::Scientific, Mode::Programmer] {
+            for mode in [
+                Mode::Simple,
+                Mode::Standard,
+                Mode::Scientific,
+                Mode::Programmer,
+            ] {
                 let ctx = Context::default();
                 let mut app = start_in(&ctx);
                 app.set_mode(mode);

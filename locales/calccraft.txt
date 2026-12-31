@@ -1,5 +1,5 @@
 # CalcCraft's own strings: the ones the Windows Calculator doesn't have, because it has no
-# such settings. They were translated for CalcCraft, not by Microsoft, so unlike the other
+# Simple mode and no such settings. They were translated for CalcCraft, not by Microsoft, so unlike the other
 # files in this folder they are edited here by hand. Each [language] section has the same keys
 # as en-US; the descriptions follow the wording of Windows' own "Select which app theme to
 # display" in that language (AppThemeExpander.Description).
@@ -53,6 +53,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED Black
 CalcCraft.ThemeHighContrast=High Contrast
 CalcCraft.TermsOfService=Terms of Service
 CalcCraft.ProThanks=Thank you for supporting CalcCraft
+CalcCraft.SimpleMode=Simple
 CalcCraft.Support.MenuButton=Please Support!
 CalcCraft.Support.Title=Please support us!
 CalcCraft.Support.Body=CalcCraft is free and ad-free. Your support helps keep development active.
@@ -118,6 +119,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED Black
 CalcCraft.ThemeHighContrast=High Contrast
 CalcCraft.TermsOfService=Terms of Service
 CalcCraft.ProThanks=Thank you for supporting CalcCraft
+CalcCraft.SimpleMode=Simple
 
 [af-ZA]
 CalcCraft.Language=Taal
@@ -168,6 +170,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-swart
 CalcCraft.ThemeHighContrast=Hoë kontras
 CalcCraft.TermsOfService=Diensbepalings
 CalcCraft.ProThanks=Dankie dat jy CalcCraft ondersteun
+CalcCraft.SimpleMode=Eenvoudig
 
 [am-ET]
 CalcCraft.Language=ቋንቋ
@@ -218,6 +221,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED ጥቁር
 CalcCraft.ThemeHighContrast=ከፍተኛ ንፅፅር
 CalcCraft.TermsOfService=የአገልግሎት ውል
 CalcCraft.ProThanks=CalcCraftን ስለደገፉ እናመሰግናለን
+CalcCraft.SimpleMode=ቀላል
 
 [az-Latn-AZ]
 CalcCraft.Language=Dil
@@ -268,6 +272,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED qara
 CalcCraft.ThemeHighContrast=Yüksək kontrast
 CalcCraft.TermsOfService=Xidmət şərtləri
 CalcCraft.ProThanks=CalcCraft-ı dəstəklədiyiniz üçün təşəkkür edirik
+CalcCraft.SimpleMode=Sadə
 
 [bg-BG]
 CalcCraft.Language=Език
@@ -318,6 +323,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED черно
 CalcCraft.ThemeHighContrast=Висок контраст
 CalcCraft.TermsOfService=Условия за ползване
 CalcCraft.ProThanks=Благодарим ви, че подкрепяте CalcCraft
+CalcCraft.SimpleMode=Опростен
 
 [ca-ES]
 CalcCraft.Language=Idioma
@@ -368,6 +374,7 @@ CalcCraft.ThemeAmoledBlack=Negre AMOLED
 CalcCraft.ThemeHighContrast=Contrast alt
 CalcCraft.TermsOfService=Condicions del servei
 CalcCraft.ProThanks=Gràcies per donar suport a CalcCraft
+CalcCraft.SimpleMode=Simple
 
 [cs-CZ]
 CalcCraft.Language=Jazyk
@@ -418,6 +425,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED černá
 CalcCraft.ThemeHighContrast=Vysoký kontrast
 CalcCraft.TermsOfService=Podmínky služby
 CalcCraft.ProThanks=Děkujeme, že podporujete CalcCraft
+CalcCraft.SimpleMode=Jednoduchá
 
 [da-DK]
 CalcCraft.Language=Sprog
@@ -468,6 +476,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-sort
 CalcCraft.ThemeHighContrast=Høj kontrast
 CalcCraft.TermsOfService=Servicevilkår
 CalcCraft.ProThanks=Tak, fordi du støtter CalcCraft
+CalcCraft.SimpleMode=Enkel
 
 [de-DE]
 CalcCraft.Language=Sprache
@@ -518,6 +527,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-Schwarz
 CalcCraft.ThemeHighContrast=Hoher Kontrast
 CalcCraft.TermsOfService=Nutzungsbedingungen
 CalcCraft.ProThanks=Danke, dass Sie CalcCraft unterstützen
+CalcCraft.SimpleMode=Einfach
 
 [el-GR]
 CalcCraft.Language=Γλώσσα
@@ -568,6 +578,7 @@ CalcCraft.ThemeAmoledBlack=Μαύρο AMOLED
 CalcCraft.ThemeHighContrast=Υψηλή αντίθεση
 CalcCraft.TermsOfService=Όροι παροχής υπηρεσιών
 CalcCraft.ProThanks=Σας ευχαριστούμε που υποστηρίζετε το CalcCraft
+CalcCraft.SimpleMode=Απλή
 
 [es-ES]
 CalcCraft.Language=Idioma
@@ -618,6 +629,7 @@ CalcCraft.ThemeAmoledBlack=Negro AMOLED
 CalcCraft.ThemeHighContrast=Contraste alto
 CalcCraft.TermsOfService=Términos del servicio
 CalcCraft.ProThanks=Gracias por apoyar CalcCraft
+CalcCraft.SimpleMode=Simple
 
 [es-MX]
 CalcCraft.Language=Idioma
@@ -668,6 +680,7 @@ CalcCraft.ThemeAmoledBlack=Negro AMOLED
 CalcCraft.ThemeHighContrast=Contraste alto
 CalcCraft.TermsOfService=Términos del servicio
 CalcCraft.ProThanks=Gracias por apoyar CalcCraft
+CalcCraft.SimpleMode=Simple
 
 [et-EE]
 CalcCraft.Language=Keel
@@ -718,6 +731,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-must
 CalcCraft.ThemeHighContrast=Suur kontrastsus
 CalcCraft.TermsOfService=Teenusetingimused
 CalcCraft.ProThanks=Täname, et toetate CalcCrafti
+CalcCraft.SimpleMode=Lihtne
 
 [eu-ES]
 CalcCraft.Language=Hizkuntza
@@ -768,6 +782,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED beltza
 CalcCraft.ThemeHighContrast=Kontraste handia
 CalcCraft.TermsOfService=Zerbitzu-baldintzak
 CalcCraft.ProThanks=Eskerrik asko CalcCraft babesteagatik
+CalcCraft.SimpleMode=Sinplea
 
 [fi-FI]
 CalcCraft.Language=Kieli
@@ -818,6 +833,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-musta
 CalcCraft.ThemeHighContrast=Suuri kontrasti
 CalcCraft.TermsOfService=Käyttöehdot
 CalcCraft.ProThanks=Kiitos, että tuet CalcCraftia
+CalcCraft.SimpleMode=Yksinkertainen
 
 [fil-PH]
 CalcCraft.Language=Wika
@@ -868,6 +884,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED na Itim
 CalcCraft.ThemeHighContrast=Mataas na Contrast
 CalcCraft.TermsOfService=Mga Tuntunin ng Serbisyo
 CalcCraft.ProThanks=Salamat sa pagsuporta sa CalcCraft
+CalcCraft.SimpleMode=Simple
 
 [fr-CA]
 CalcCraft.Language=Langue
@@ -918,6 +935,7 @@ CalcCraft.ThemeAmoledBlack=Noir AMOLED
 CalcCraft.ThemeHighContrast=Contraste élevé
 CalcCraft.TermsOfService=Conditions d’utilisation
 CalcCraft.ProThanks=Merci de soutenir CalcCraft
+CalcCraft.SimpleMode=Simple
 
 [fr-FR]
 CalcCraft.Language=Langue
@@ -968,6 +986,7 @@ CalcCraft.ThemeAmoledBlack=Noir AMOLED
 CalcCraft.ThemeHighContrast=Contraste élevé
 CalcCraft.TermsOfService=Conditions d’utilisation
 CalcCraft.ProThanks=Merci de soutenir CalcCraft
+CalcCraft.SimpleMode=Simple
 
 [gl-ES]
 CalcCraft.Language=Idioma
@@ -1018,6 +1037,7 @@ CalcCraft.ThemeAmoledBlack=Negro AMOLED
 CalcCraft.ThemeHighContrast=Contraste alto
 CalcCraft.TermsOfService=Condicións do servizo
 CalcCraft.ProThanks=Grazas por apoiar CalcCraft
+CalcCraft.SimpleMode=Simple
 
 [hr-HR]
 CalcCraft.Language=Jezik
@@ -1068,6 +1088,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED crna
 CalcCraft.ThemeHighContrast=Visoki kontrast
 CalcCraft.TermsOfService=Uvjeti pružanja usluge
 CalcCraft.ProThanks=Hvala vam što podržavate CalcCraft
+CalcCraft.SimpleMode=Jednostavni
 
 [hu-HU]
 CalcCraft.Language=Nyelv
@@ -1118,6 +1139,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED fekete
 CalcCraft.ThemeHighContrast=Nagy kontraszt
 CalcCraft.TermsOfService=Szolgáltatási feltételek
 CalcCraft.ProThanks=Köszönjük, hogy támogatja a CalcCraftot
+CalcCraft.SimpleMode=Egyszerű
 
 [id-ID]
 CalcCraft.Language=Bahasa
@@ -1168,6 +1190,7 @@ CalcCraft.ThemeAmoledBlack=Hitam AMOLED
 CalcCraft.ThemeHighContrast=Kontras Tinggi
 CalcCraft.TermsOfService=Ketentuan Layanan
 CalcCraft.ProThanks=Terima kasih telah mendukung CalcCraft
+CalcCraft.SimpleMode=Sederhana
 
 [is-IS]
 CalcCraft.Language=Tungumál
@@ -1218,6 +1241,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-svart
 CalcCraft.ThemeHighContrast=Mikil birtuskil
 CalcCraft.TermsOfService=Þjónustuskilmálar
 CalcCraft.ProThanks=Takk fyrir að styðja CalcCraft
+CalcCraft.SimpleMode=Einföld
 
 [it-IT]
 CalcCraft.Language=Lingua
@@ -1268,6 +1292,7 @@ CalcCraft.ThemeAmoledBlack=Nero AMOLED
 CalcCraft.ThemeHighContrast=Contrasto elevato
 CalcCraft.TermsOfService=Termini di servizio
 CalcCraft.ProThanks=Grazie per sostenere CalcCraft
+CalcCraft.SimpleMode=Semplice
 
 [ja-JP]
 CalcCraft.Language=言語
@@ -1318,6 +1343,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED ブラック
 CalcCraft.ThemeHighContrast=ハイコントラスト
 CalcCraft.TermsOfService=利用規約
 CalcCraft.ProThanks=CalcCraft をご支援いただきありがとうございます
+CalcCraft.SimpleMode=シンプル
 
 [kk-KZ]
 CalcCraft.Language=Тіл
@@ -1368,6 +1394,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED қара
 CalcCraft.ThemeHighContrast=Жоғары контраст
 CalcCraft.TermsOfService=Қызмет көрсету шарттары
 CalcCraft.ProThanks=CalcCraft-ты қолдағаныңыз үшін рахмет
+CalcCraft.SimpleMode=Қарапайым
 
 [ko-KR]
 CalcCraft.Language=언어
@@ -1418,6 +1445,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED 블랙
 CalcCraft.ThemeHighContrast=고대비
 CalcCraft.TermsOfService=서비스 약관
 CalcCraft.ProThanks=CalcCraft를 후원해 주셔서 감사합니다
+CalcCraft.SimpleMode=간단
 
 [lt-LT]
 CalcCraft.Language=Kalba
@@ -1468,6 +1496,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED juoda
 CalcCraft.ThemeHighContrast=Didelis kontrastas
 CalcCraft.TermsOfService=Paslaugų teikimo sąlygos
 CalcCraft.ProThanks=Dėkojame, kad remiate CalcCraft
+CalcCraft.SimpleMode=Paprastas
 
 [lv-LV]
 CalcCraft.Language=Valoda
@@ -1518,6 +1547,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED melns
 CalcCraft.ThemeHighContrast=Augsts kontrasts
 CalcCraft.TermsOfService=Pakalpojumu sniegšanas noteikumi
 CalcCraft.ProThanks=Paldies, ka atbalstāt CalcCraft
+CalcCraft.SimpleMode=Vienkāršs
 
 [mk-MK]
 CalcCraft.Language=Јазик
@@ -1568,6 +1598,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED црна
 CalcCraft.ThemeHighContrast=Висок контраст
 CalcCraft.TermsOfService=Услови за користење
 CalcCraft.ProThanks=Ви благодариме што го поддржувате CalcCraft
+CalcCraft.SimpleMode=Едноставен
 
 [ms-MY]
 CalcCraft.Language=Bahasa
@@ -1618,6 +1649,7 @@ CalcCraft.ThemeAmoledBlack=Hitam AMOLED
 CalcCraft.ThemeHighContrast=Kontras Tinggi
 CalcCraft.TermsOfService=Terma Perkhidmatan
 CalcCraft.ProThanks=Terima kasih kerana menyokong CalcCraft
+CalcCraft.SimpleMode=Ringkas
 
 [nb-NO]
 CalcCraft.Language=Språk
@@ -1668,6 +1700,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-svart
 CalcCraft.ThemeHighContrast=Høy kontrast
 CalcCraft.TermsOfService=Tjenestevilkår
 CalcCraft.ProThanks=Takk for at du støtter CalcCraft
+CalcCraft.SimpleMode=Enkel
 
 [nl-NL]
 CalcCraft.Language=Taal
@@ -1718,6 +1751,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-zwart
 CalcCraft.ThemeHighContrast=Hoog contrast
 CalcCraft.TermsOfService=Servicevoorwaarden
 CalcCraft.ProThanks=Bedankt dat je CalcCraft steunt
+CalcCraft.SimpleMode=Eenvoudig
 
 [pl-PL]
 CalcCraft.Language=Język
@@ -1768,6 +1802,7 @@ CalcCraft.ThemeAmoledBlack=Czerń AMOLED
 CalcCraft.ThemeHighContrast=Duży kontrast
 CalcCraft.TermsOfService=Warunki korzystania z usługi
 CalcCraft.ProThanks=Dziękujemy za wspieranie CalcCraft
+CalcCraft.SimpleMode=Prosty
 
 [pt-BR]
 CalcCraft.Language=Idioma
@@ -1818,6 +1853,7 @@ CalcCraft.ThemeAmoledBlack=Preto AMOLED
 CalcCraft.ThemeHighContrast=Alto contraste
 CalcCraft.TermsOfService=Termos de Serviço
 CalcCraft.ProThanks=Obrigado por apoiar o CalcCraft
+CalcCraft.SimpleMode=Simples
 
 [pt-PT]
 CalcCraft.Language=Idioma
@@ -1868,6 +1904,7 @@ CalcCraft.ThemeAmoledBlack=Preto AMOLED
 CalcCraft.ThemeHighContrast=Contraste elevado
 CalcCraft.TermsOfService=Termos de Serviço
 CalcCraft.ProThanks=Obrigado por apoiar o CalcCraft
+CalcCraft.SimpleMode=Simples
 
 [ro-RO]
 CalcCraft.Language=Limbă
@@ -1918,6 +1955,7 @@ CalcCraft.ThemeAmoledBlack=Negru AMOLED
 CalcCraft.ThemeHighContrast=Contrast ridicat
 CalcCraft.TermsOfService=Condiții de utilizare
 CalcCraft.ProThanks=Vă mulțumim că susțineți CalcCraft
+CalcCraft.SimpleMode=Simplu
 
 [ru-RU]
 CalcCraft.Language=Язык
@@ -1968,6 +2006,7 @@ CalcCraft.ThemeAmoledBlack=Чёрный AMOLED
 CalcCraft.ThemeHighContrast=Высокая контрастность
 CalcCraft.TermsOfService=Условия использования
 CalcCraft.ProThanks=Спасибо, что поддерживаете CalcCraft
+CalcCraft.SimpleMode=Простой
 
 [sk-SK]
 CalcCraft.Language=Jazyk
@@ -2018,6 +2057,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED čierna
 CalcCraft.ThemeHighContrast=Vysoký kontrast
 CalcCraft.TermsOfService=Podmienky služby
 CalcCraft.ProThanks=Ďakujeme, že podporujete CalcCraft
+CalcCraft.SimpleMode=Jednoduchá
 
 [sl-SI]
 CalcCraft.Language=Jezik
@@ -2068,6 +2108,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED črna
 CalcCraft.ThemeHighContrast=Visok kontrast
 CalcCraft.TermsOfService=Pogoji storitve
 CalcCraft.ProThanks=Hvala, ker podpirate CalcCraft
+CalcCraft.SimpleMode=Preprosti
 
 [sq-AL]
 CalcCraft.Language=Gjuha
@@ -2118,6 +2159,7 @@ CalcCraft.ThemeAmoledBlack=E zezë AMOLED
 CalcCraft.ThemeHighContrast=Kontrast i lartë
 CalcCraft.TermsOfService=Kushtet e shërbimit
 CalcCraft.ProThanks=Faleminderit që mbështetni CalcCraft
+CalcCraft.SimpleMode=E thjeshtë
 
 [sr-Latn-RS]
 CalcCraft.Language=Jezik
@@ -2168,6 +2210,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED crna
 CalcCraft.ThemeHighContrast=Visok kontrast
 CalcCraft.TermsOfService=Uslovi korišćenja
 CalcCraft.ProThanks=Hvala vam što podržavate CalcCraft
+CalcCraft.SimpleMode=Jednostavni
 
 [sv-SE]
 CalcCraft.Language=Språk
@@ -2218,6 +2261,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED-svart
 CalcCraft.ThemeHighContrast=Hög kontrast
 CalcCraft.TermsOfService=Användarvillkor
 CalcCraft.ProThanks=Tack för att du stöder CalcCraft
+CalcCraft.SimpleMode=Enkel
 
 [th-TH]
 CalcCraft.Language=ภาษา
@@ -2268,6 +2312,7 @@ CalcCraft.ThemeAmoledBlack=ดำ AMOLED
 CalcCraft.ThemeHighContrast=ความคมชัดสูง
 CalcCraft.TermsOfService=ข้อกำหนดในการให้บริการ
 CalcCraft.ProThanks=ขอบคุณที่สนับสนุน CalcCraft
+CalcCraft.SimpleMode=อย่างง่าย
 
 [tr-TR]
 CalcCraft.Language=Dil
@@ -2318,6 +2363,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED Siyah
 CalcCraft.ThemeHighContrast=Yüksek Karşıtlık
 CalcCraft.TermsOfService=Hizmet Şartları
 CalcCraft.ProThanks=CalcCraft'ı desteklediğiniz için teşekkürler
+CalcCraft.SimpleMode=Basit
 
 [uk-UA]
 CalcCraft.Language=Мова
@@ -2368,6 +2414,7 @@ CalcCraft.ThemeAmoledBlack=Чорний AMOLED
 CalcCraft.ThemeHighContrast=Висока контрастність
 CalcCraft.TermsOfService=Умови використання
 CalcCraft.ProThanks=Дякуємо, що підтримуєте CalcCraft
+CalcCraft.SimpleMode=Простий
 
 [vi-VN]
 CalcCraft.Language=Ngôn ngữ
@@ -2418,6 +2465,7 @@ CalcCraft.ThemeAmoledBlack=Đen AMOLED
 CalcCraft.ThemeHighContrast=Độ tương phản cao
 CalcCraft.TermsOfService=Điều khoản dịch vụ
 CalcCraft.ProThanks=Cảm ơn bạn đã ủng hộ CalcCraft
+CalcCraft.SimpleMode=Đơn giản
 
 [zh-CN]
 CalcCraft.Language=语言
@@ -2468,6 +2516,7 @@ CalcCraft.ThemeAmoledBlack=AMOLED 纯黑
 CalcCraft.ThemeHighContrast=高对比度
 CalcCraft.TermsOfService=服务条款
 CalcCraft.ProThanks=感谢你对 CalcCraft 的支持
+CalcCraft.SimpleMode=简易
 
 [zh-TW]
 CalcCraft.Language=語言
@@ -2518,3 +2567,4 @@ CalcCraft.ThemeAmoledBlack=AMOLED 純黑
 CalcCraft.ThemeHighContrast=高對比
 CalcCraft.TermsOfService=服務條款
 CalcCraft.ProThanks=感謝你支持 CalcCraft
+CalcCraft.SimpleMode=簡易

@@ -127,6 +127,7 @@ fn pool(mode: Mode) -> Vec<Command> {
             Decimal,
             Decimal,
             Percent,
+            Command::SimplePercent,
             function(Func::Square),
             function(Func::SquareRoot),
             function(Func::Reciprocal),
